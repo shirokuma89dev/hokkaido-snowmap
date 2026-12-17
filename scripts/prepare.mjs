@@ -18,9 +18,10 @@ async function download(url) {
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
   const body = await response.text();
   if (url.endsWith(".json") && body.trimStart().startsWith("<")) {
-    const title = body.match(/<title[^>]*>([^<]*)/i)?.[1] ?? "";
-    const message = body.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    throw new Error(`JSONの代わりにHTMLを受信: ${response.status} ${response.headers.get("content-type")} ${title.slice(0,80)} ${message.slice(0,180)}`);
+    // エラーページの本文は公開ログへ出さず、提供元への照会に必要な番号だけ残す。
+    const support = body.match(/support ID is:\s*(\d+)/i)?.[1];
+    const reason = /Request Rejected/i.test(body) ? "取得拒否" : "HTML応答";
+    throw new Error(`${reason}: ${url} HTTP ${response.status} Support ID ${support ?? "なし"}`);
   }
   return body;
 }
@@ -51,7 +52,7 @@ async function save(source, prepare) {
   try {
     data = { ...await prepare(), demo, fetchedAt: live ? new Date().toISOString() : null };
   } catch (error) {
-    if (!live) throw error;
+    if (!live || publish) throw error;
     console.error(source, error);
     process.exitCode = 1;
     // 片方の取得失敗でも、もう片方の更新を続ける。

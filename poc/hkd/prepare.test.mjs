@@ -44,3 +44,21 @@ test("開発局の取得失敗時は前回分を残し、札幌市だけ更新�
   assert.equal(updated.districts.length, 1);
   assert.ok(Date.parse(updated.fetchedAt));
 });
+
+test("公開取得を拒否されたら後続の取得を行わず、照会番号だけをエラーに残す", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "snowmap-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL("../../scripts/prepare.mjs", import.meta.url));
+  await writeFile(join(cwd, "reject.mjs"), `
+    globalThis.fetch = async () => {
+      console.log("called");
+      return new Response("<html>Request Rejected. Your support ID is: 123456 private-body</html>");
+    };
+  `);
+  assert.throws(() => execFileSync(process.execPath, ["--import", "./reject.mjs", script, "--public"], { cwd, stdio: "pipe" }), error => {
+    assert.equal(error.stdout.toString().trim(), "called");
+    assert.match(error.stderr.toString(), /取得拒否.*Support ID 123456/);
+    assert.doesNotMatch(error.stderr.toString(), /private-body/);
+    return true;
+  });
+});
