@@ -5,7 +5,8 @@ import { parseDispatch } from "../src/sapporo/parse.mjs";
 
 const [input, directory] = process.argv.slice(2);
 const demo = input === "--demo";
-const live = input === "--fetch" || input === "--closures";
+const publish = input === "--public";
+const live = publish || input === "--fetch" || input === "--closures";
 const all = live || input === "--all";
 const singleFile = demo ? "poc/pages/demo/data.json" : input;
 if (!input || (input === "--all" && !directory)) {
@@ -62,5 +63,9 @@ async function save(source, prepare) {
 
 if (input !== "--city" && input !== "--closures") await save("hkd", prepareRoads);
 if (demo || input === "--fetch" || input === "--city") await save("sapporo", prepareCity);
-if (live) await save("closures", () => prepareClosures(download));
+if (live) await save("closures", async () => {
+  const data = await prepareClosures(download);
+  if (publish && !data.unmapped) throw new Error("規制情報の照合に失敗したため公開を中止します");
+  return data;
+});
 if (demo) await save("closures", () => ({ features: [], missing: 0 }));
