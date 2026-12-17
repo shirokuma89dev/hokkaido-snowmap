@@ -1,3 +1,11 @@
+import type { Feature, LineString, MultiLineString } from "geojson";
+
+export type Segment = Feature<LineString | MultiLineString, {
+  colorClass: number;
+  label: string;
+  color: string;
+}>;
+
 export const statuses = [
   { label: "除雪作業中（直近15分）", color: "#dc2626" },
   { label: "3時間以内", color: "#185adb" },
@@ -6,7 +14,7 @@ export const statuses = [
 ];
 
 // 公式地図で扱う2次元の線だけを読み取る。
-function parseLine(line) {
+function parseLine(line: string) {
   const points = line.split(",").map(point => {
     const pair = point.trim().split(/\s+/);
     const [lon, lat] = pair.map(Number);
@@ -20,7 +28,7 @@ function parseLine(line) {
   return points;
 }
 
-function parseGeometry(wkt) {
+function parseGeometry(wkt: string): LineString | MultiLineString {
   const single = /^LINESTRING\s*\(([^()]+)\)$/.exec(wkt);
   if (single) return { type: "LineString", coordinates: parseLine(single[1]) };
 
@@ -30,9 +38,10 @@ function parseGeometry(wkt) {
   return { type: "MultiLineString", coordinates: lines.map(parseLine) };
 }
 
-export function parseSegments(rows) {
+export function parseSegments(rows: unknown): Segment[] {
   if (!Array.isArray(rows)) throw new Error("区間一覧が配列ではありません");
   return rows.map(({ colorClass, gis_multiline }) => {
+    if (typeof gis_multiline !== "string") throw new Error("区間形状がありません");
     if (!Number.isInteger(colorClass) || !statuses[colorClass]) {
       throw new Error("未知の作業区分: " + colorClass);
     }

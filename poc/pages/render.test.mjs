@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSegments } from "../hkd/parse.mjs";
+import { parseSegments } from "../../src/hkd/parse.ts";
 import { renderPage } from "./render.mjs";
 
 test("合成データの地図と地区一覧を静的 HTML にまとめる", () => {

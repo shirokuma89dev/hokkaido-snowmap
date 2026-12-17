@@ -1,4 +1,4 @@
-import { statuses } from "../hkd/parse.mjs";
+import { statuses } from "../../src/hkd/parse.ts";
 
 function escapeText(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSegments } from "./parse.mjs";
+import { parseSegments } from "../../src/hkd/parse.ts";
 
 // 合成データ
 const row = { colorClass: 3, gis_multiline: "LINESTRING(141 43,141.1 43.1)" };
@@ -25,4 +25,12 @@ test("空配列と不正な入力を区別する", () => {
   for (const gis_multiline of [null, "LINESTRING(141 43)", "LINESTRING(43 141,44 142)"]) {
     assert.throws(() => parseSegments([{ ...row, gis_multiline }]));
   }
+});
+
+test("合成データの全区分を描画用の属性に変換する", () => {
+  const features = parseSegments([0, 1, 2, 3].map(colorClass => ({ ...row, colorClass })));
+  assert.deepEqual(features.map(f => f.properties.label),
+    ["除雪作業中（直近15分）", "3時間以内", "3〜6時間", "6〜9時間"]);
+  for (const feature of features) assert.match(feature.properties.color, /^#[0-9a-f]{6}$/i);
+  assert.throws(() => parseSegments([{ ...row, gis_multiline: [row.gis_multiline] }]));
 });

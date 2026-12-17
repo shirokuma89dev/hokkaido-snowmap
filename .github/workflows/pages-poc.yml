@@ -13,8 +13,10 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: node --test poc/*/*.test.mjs
-      - run: node poc/pages/build.mjs --demo
+      - run: npm ci
+      - run: npm test
+      - run: npm run data -- --demo
+      - run: npm run build
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: dist
+          path: dist/app

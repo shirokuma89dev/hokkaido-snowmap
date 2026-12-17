@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { parseSegments } from "../hkd/parse.mjs";
+import { parseSegments } from "../../src/hkd/parse.ts";
 import { parseDispatch } from "../sapporo/parse.mjs";
 import { renderPage } from "./render.mjs";
 
