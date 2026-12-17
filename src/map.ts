@@ -16,6 +16,10 @@ function initialView() {
 
 export function localize(style: StyleSpecification, dark = false) {
   for (const layer of style.layers) {
+    if (!dark && layer.type === "background") layer.paint = { "background-color": "#f6f7f9" };
+    if (!dark && layer.type === "line" && /^(road|bridge|tunnel)/.test(layer.id)) {
+      layer.paint = { ...layer.paint, "line-color": layer.id.includes("casing") ? "#c9cfd7" : "#fff" };
+    }
     if (dark && layer.type === "background") layer.paint = { "background-color": "#151d29" };
     if (dark && layer.type === "line") {
       layer.paint = { ...layer.paint, "line-color": layer.id.includes("casing") ? "#1d2838" : "#405069" };
@@ -24,13 +28,18 @@ export function localize(style: StyleSpecification, dark = false) {
       const color = layer.id === "water" ? "#0a1422" : layer.id === "building" ? "#283546" : "#1e2a38";
       layer.paint = { "fill-color": color };
     } else if (layer.type === "fill") {
-      if (layer.id === "water") layer.paint = { "fill-color": "#cee3ed" };
+      if (layer.id === "water") layer.paint = { "fill-color": "#dce9f1" };
       else if (layer.id === "building") layer.paint = { "fill-color": "#e0e3e5" };
       else if (/^(landuse|landcover|park)/.test(layer.id)) {
         layer.paint = { ...layer.paint, "fill-opacity": 0.28 };
       }
     }
     if (layer.type !== "symbol" || !layer.layout) continue;
+    if (layer.id.startsWith("label_city")) {
+      layer.layout["text-variable-anchor"] = ["bottom", "right", "left", "top"];
+      layer.layout["text-radial-offset"] = 0.45;
+      delete layer.layout["text-offset"];
+    }
     if (layer.id.startsWith("poi_r")) layer.layout.visibility = "none";
     if (dark) layer.paint = { ...layer.paint, "text-color": "#c3d0e3", "text-halo-color": "#121b28" };
     const field = layer.layout["text-field"];
@@ -123,7 +132,9 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
         for (const [lon, lat] of line) bounds.extend([lon, lat]);
       }
     }
-    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 40, maxZoom: 13 });
+    const padding = container.clientWidth >= 760
+      ? { left: 360, top: 40, right: 64, bottom: 40 } : 32;
+    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding, maxZoom: 13 });
   }
   return { overview, setWinter, nearby, focus, setVisible, remove: () => map.remove() };
 }

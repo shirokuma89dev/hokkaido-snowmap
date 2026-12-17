@@ -8,7 +8,7 @@ import { Freshness, useSnapshot, type Meta } from "./snapshot";
 import { CityList } from "./sapporo/CityList";
 import type { Closure } from "./closures";
 
-type Restrictions = Meta & { features: Closure[]; missing: number };
+type Restrictions = Meta & { features: Closure[]; missing: number; unmapped?: { id: string; name: string; winter: boolean }[] };
 type Roads = Meta & { all: boolean; features: Segment[] };
 
 function App() {
@@ -39,24 +39,25 @@ function App() {
 
   return <>
     <div ref={container} id="map" />
-    <footer>
+    <aside aria-label="地図の表示設定">
       <div className="heading">
-        <strong>{roads?.all === false ? "石狩・空知" : "国道等"}の除雪実績</strong>
-        {roads && roads.features.length > 0 && <button onClick={() => map.current?.overview()}>全体を表示</button>}
+        <strong>{roads?.all === false ? "石狩・空知" : "北海道"}の除雪実績</strong>
+        {roads && roads.features.length > 0 && <button onClick={() => map.current?.overview()}>全域を見る</button>}
       </div>
       <div role="status">{error}</div>
+      <div className="stamp"><Freshness data={roads} /></div>
       {roads && <div className="filters" role="group" aria-label="除雪実績の表示切替">
         {statuses.map(({ label }, index) =>
           <button key={label} aria-label={label}
             aria-pressed={active[index]} onClick={() => toggle(index)}>
-            <i />{index ? label : "作業中"}
+            <i />{index ? label : "作業中"}<span aria-hidden="true" />
           </button>)}
       </div>}
       <div className="actions">
         <button onClick={() => {
           setNearby(map.current?.nearby() ?? []);
           dialog.current?.showModal();
-        }}><i className="stop" />周辺の通行止め</button>
+        }}><i className="stop" />通行止め<span className="hint">{winter ? "冬期を含む" : "冬期を除く"}</span></button>
         <CityList />
       </div>
       {restrictions === null && <b>規制情報を取得できません</b>}
@@ -77,7 +78,7 @@ function App() {
             }} />
           </label>}
           <p>冬期は公式区分に従います。工事など長期の規制も含まれます。</p>
-          {restrictions && restrictions.missing > 0 && <p>位置などの不足で地図に表示できない規制があります。</p>}
+          {restrictions && restrictions.missing > 0 && <p>位置情報などが不足し、地図に載らない規制があります。</p>}
           {restrictions && !nearby.length && <p>この範囲に表示中の規制線はありません。</p>}
           {nearby.map((road, i) => <article key={i}>
             <button onClick={() => {
@@ -85,19 +86,23 @@ function App() {
               map.current?.focus(road);
             }}>{road.properties.label}</button>
           </article>)}
+          {restrictions?.unmapped?.some(r => !r.winter || winter) && <details>
+            <summary>地図に未反映の通行止め（全道）</summary>
+            {restrictions.unmapped.filter(r => !r.winter || winter).map(r =>
+              <article key={r.id}>{r.name}　{r.winter ? "冬期通行止め" : "通行止め"}</article>)}
+          </details>}
           <a href="https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/">最新の規制を北海道地区道路情報で確認</a>
         </section>
       </dialog>
       <div className="meta">
-        <span><Freshness data={roads} /></span>
         <details>
           <summary>非公式・出典</summary>
           <a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html">北海道開発局</a>
-          <p>北海道開発局、道路情報提供システム、札幌市の情報を独自に加工しています。国道等の公式更新時刻は不明です。作業中は提供時点の直近15分に作業があった区間です。</p>
+          <p>北海道開発局、道路情報提供システム、札幌市の情報を独自に加工しています。開発局の除雪実績の公式更新時刻は不明です。作業中は提供時点の直近15分に作業があった区間です。</p>
           <p>線のない道路は未除雪とは限りません。実績は現在の路面状態や通行の安全を保証しません。</p>
         </details>
       </div>
-    </footer>
+    </aside>
   </>;
 }
 

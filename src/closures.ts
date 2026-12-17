@@ -43,7 +43,8 @@ export function showClosures(map: Map, features: Closure[], winter: boolean) {
     });
     map.addLayer({
       id: "stopSigns", type: "symbol", source: "closurePoints",
-      layout: { "icon-image": "no-entry", "icon-padding": 3 },
+      layout: { "icon-image": "no-entry", "icon-allow-overlap": true, "icon-ignore-placement": true,
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.72, 10, 1] },
     });
     map.addLayer({
       id: "closedText", type: "symbol", source: "closures", minzoom: 9,
