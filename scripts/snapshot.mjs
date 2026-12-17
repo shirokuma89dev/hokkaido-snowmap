@@ -15,6 +15,7 @@ for (const key of ["hkd", "closures"]) {
     throw new Error(key + " の検証に失敗");
   }
   console.log(key, value.fetchedAt, value.features.length);
+  if (process.argv[2] === "--paused") value.paused = true;
   if (!pack) await writeFile(path, JSON.stringify(value));
 }
 if (pack) await writeFile(file, gzipSync(JSON.stringify(data)));

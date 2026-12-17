@@ -37,6 +37,6 @@ GitHub Pages の配信元を GitHub Actions にした場合、手動の Pages Po
 
 ## 公開版
 
-[北海道の除雪と通行止め](https://shirokuma89dev.github.io/hokkaido-snowmap/) は非公式の地図です。北海道開発局の除雪実績と北海道地区道路情報の通行止めを GitHub Actions で約15分ごとに取得・加工します。取得時刻は各提供元の更新時刻とは異なります。運用手順は [データ提供元と検証記録](docs/sources.md) に記載しています。
+[北海道の除雪と通行止め](https://shirokuma89dev.github.io/hokkaido-snowmap/) は非公式の地図です。北海道開発局の除雪実績と北海道地区道路情報の通行止めを 加工して表示します。現在は配信元が GitHub Actions の取得を拒否しているため、自動更新を停止しています。公式情報をご確認ください。取得時刻は各提供元の更新時刻とは異なります。運用手順は [データ提供元と検証記録](docs/sources.md) に記載しています。
 
 路線データは © OpenStreetMap contributors、[ODbL 1.0](https://www.openstreetmap.org/copyright) に基づき提供します。[路線目録](https://shirokuma89dev.github.io/hokkaido-snowmap/data/routes/index.json) の各キーに .json を付けた同じディレクトリのファイルが各路線の座標列です。

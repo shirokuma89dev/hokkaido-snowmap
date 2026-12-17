@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.AUTO_UPDATE == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -30,13 +30,13 @@ jobs:
       - run: npm test
       - run: node scripts/route-archive.mjs
       - run: test -s public/data/routes/index.json
-      - if: github.event_name == 'push'
+      - if: github.event_name == 'push' && vars.AUTO_UPDATE != 'true'
         run: gh release download current-data --pattern snapshot.json.gz
         env:
           GH_TOKEN: ${{ github.token }}
-      - if: github.event_name == 'push'
-        run: node scripts/snapshot.mjs
-      - if: github.event_name != 'push'
+      - if: github.event_name == 'push' && vars.AUTO_UPDATE != 'true'
+        run: node scripts/snapshot.mjs --paused
+      - if: github.event_name != 'push' || vars.AUTO_UPDATE == 'true'
         run: npm run data -- --public
       - run: npm run build
       - uses: actions/upload-pages-artifact@v4
