@@ -31,7 +31,7 @@ export function displayRoute(map: Map, selection: Selection | null, all: Segment
     }
   }
   const names = key ? closures.filter(f => onRoute(f.properties.name, key)).map(f => f.properties.name) : [];
-  for (const id of ["closedGlow", "closedLine", "closedText", "closedMark"]) {
+  for (const id of ["closedOutline", "closedLine", "closedText", "closedMark"]) {
     map.setFilter(id, key ? ["in", ["get", "name"], ["literal", names]] : null);
   }
   const lines = selection?.route.lines ?? [];

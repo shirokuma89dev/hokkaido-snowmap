@@ -5,7 +5,7 @@ import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from 
 import { addClosures, closureKey, type Closure, type View, type VisibleRoad } from "./closures";
 import { exactZoom, smooth } from "./smooth";
 import { centered } from "./hkd/center";
-import { bandLayout, bandOpacity, snowBed, snowBand, snowGap, snowOffset, snowOldWidth, snowWidth } from "./hkd/strokes";
+import { bandLayout, bandOpacity, snowBed, snowBand, snowBandOffset, snowOffset, snowOldWidth, snowWidth } from "./hkd/strokes";
 import { type Segment } from "./hkd/parse";
 import { closedImage, signImage, signs, type Sign } from "./signs";
 
@@ -198,9 +198,8 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     const recent = (index: number): ExpressionSpecification => ["==", ["get", "colorClass"], index];
     for (const index of [1, 0]) {
       map.addLayer({ id: `snow${index}glow`, type: "line", source: "snow", layout: bandLayout, filter: recent(index),
-        paint: { "line-color": color(`--snow${index}`), "line-offset": snowOffset, "line-width": snowBand, "line-opacity": bandOpacity } }, before);
+        paint: { "line-color": color(`--snow${index}`), "line-offset": snowBandOffset, "line-width": snowBand, "line-opacity": bandOpacity } }, before);
     }
-    map.addLayer({ id: "snowGap", type: "line", source: "snow", layout, paint: { "line-color": color("--road-bed"), "line-width": snowGap } }, before);
     map.addLayer({ id: "snow2", type: "line", source: "snow", layout, filter: [">=", ["get", "colorClass"], 2],
       paint: { "line-color": color("--snow2"), "line-offset": snowOffset, "line-width": snowOldWidth } }, before);
     for (const index of [1, 0]) {
@@ -240,7 +239,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     container.dataset.ready = "";
     map.on("click", event => {
       const { x, y } = event.point;
-      const layers = ["closedMark", "closedGlow", "snow0", "snow1", "snow2"];
+      const layers = ["closedMark", "closedOutline", "snow0", "snow1", "snow2"];
       // 広いタップ判定で対向側の新しい実績が常に選ばれるのを防ぐ。
       const hit = map.queryRenderedFeatures(event.point, { layers })[0]
         ?? map.queryRenderedFeatures([[x - 3, y - 3], [x + 3, y + 3]], { layers })[0]
