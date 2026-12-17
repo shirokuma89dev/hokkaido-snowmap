@@ -1,13 +1,14 @@
 import type { Position } from "geojson";
 import type { Segment } from "../hkd/parse.ts";
 
-export type Route = { key: string; lines: Position[][] };
+export type Route = { key: string; name: string; lines: Position[][] };
 export type Index = Record<string, string>;
 
 export function candidates(index: Index, input: string) {
   const text = input.normalize("NFKC").replace(/\s/g, "").replace(/^r/i, "国道");
   const match = text.match(/^(国道|道道)?0*([1-9]\d{0,3})号?$/);
-  if (!match) return [];
+  // 番号でなければ「小樽定山渓線」のような路線名で探す。
+  if (!match) return text.length < 2 ? [] : Object.keys(index).filter(key => index[key].includes(text));
   const [, kind, number] = match;
   return (kind ? [kind] : ["国道", "道道"]).map(prefix => prefix + number + "号")
     .filter(key => Object.hasOwn(index, key));

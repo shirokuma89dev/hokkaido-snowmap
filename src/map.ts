@@ -1,15 +1,17 @@
 import { addRouteLayer, displayRoute, routeBounds, type Selection } from "./routes/layer";
 import { addDirections } from "./hkd/directions";
-import { Map, AttributionControl, NavigationControl, GeolocateControl, Popup, LngLatBounds, type LngLatLike } from "maplibre-gl";
+import { Map, NavigationControl, GeolocateControl, Popup, LngLatBounds, type LngLatLike } from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from "maplibre-gl";
 import { addClosures, closureKey, type Closure, type View, type VisibleRoad } from "./closures";
 import { exactZoom, smooth } from "./smooth";
 import { centered } from "./hkd/center";
 import { bandLayout, bandOpacity, snowBed, snowBand, snowBandOffset, snowOffset, snowOldWidth, snowWidth } from "./hkd/strokes";
-import { type Segment } from "./hkd/parse";
+import { statuses, type Segment } from "./hkd/parse";
+import type { Place } from "./places/places";
 import { closedImage, signImage, signs, type Sign } from "./signs";
 
 const viewKey = "snowmap.view";
+const home = { center: { lng: 141.3544, lat: 43.0618 }, zoom: 10 };
 function initialView() {
   try {
     const [lon, lat, zoom] = JSON.parse(localStorage.getItem(viewKey) ?? "[]");
@@ -17,14 +19,14 @@ function initialView() {
       return { center: { lng: lon, lat }, zoom };
     }
   } catch { /* 保存領域が使えなくても地図は表示する。 */ }
-  return { center: { lng: 141.3544, lat: 43.0618 }, zoom: 10 };
+  return home;
 }
 
 // 森の緑、水の青、市街地の灰で地形を見分けられるようにし、除雪と通行止めの線より目立たせない。
 const light = { land: "#f1f4f6", far: "#e2eaed", water: "#b5d0e3", wood: "#e0e9ec", grass: "#e4ecec", town: "#e9edf1", building: "#d5d9de",
   road: "#ffffff", major: "#ffffff", casing: "#b3bcc5", cityText: "#10161c", townText: "#44505b", riverText: "#2d6787", halo: "#ffffff" };
-const night = { land: "#28313b", far: "#263039", water: "#0c1a2a", wood: "#242e36", grass: "#27323a", town: "#303a45", building: "#3a4551",
-  road: "#3b4753", major: "#536170", casing: "#1d252d", cityText: "#f4f7fa", townText: "#a3b0bd", riverText: "#6f8ba6", halo: "#161d25" };
+const night = { land: "#18222c", far: "#17212a", water: "#070d14", wood: "#151f27", grass: "#17222a", town: "#1d2833", building: "#263340",
+  road: "#2f3d4a", major: "#40505f", casing: "#121a22", cityText: "#eef3f7", townText: "#b2bfcb", riverText: "#7391ad", halo: "#0d141c" };
 
 // 公式の提供対象は開発局が管理する国道と高速道路。有料の高速道路は管理者を見分けられないため含めない。
 const covered: ExpressionSpecification = ["any", ["==", ["get", "class"], "trunk"],
@@ -66,11 +68,13 @@ export function localize(style: StyleSpecification, noData: string, dark = false
       layer.layout["text-field"] = ["let", "end", ["index-of", ";", ["get", "ref"]],
         ["case", ["<", ["var", "end"], 0], ["get", "ref"], ["slice", ["get", "ref"], 0, ["var", "end"]]]];
       layer.layout["text-font"] = ["Noto Sans Bold"];
-      layer.layout["text-size"] = 10.5;
+      layer.layout["text-size"] = 9.5;
+      layer.layout["icon-size"] = 0.88;
       layer.layout["text-offset"] = [0, -0.05];
       layer.layout["symbol-spacing"] = 420;
     }
-    layer.paint = layer.id.includes("shield") ? { "text-color": "#fff" }
+    // 暗い画面では標識が線や地名より目立つため、少し沈める。
+    layer.paint = layer.id.includes("shield") ? { "text-color": "#fff", "icon-opacity": dark ? 0.8 : 1 }
       : { ...layer.paint, "text-color": city ? color.cityText : layer.id.startsWith("water") ? color.riverText : color.townText,
         "text-halo-color": color.halo, "text-halo-width": 1.5 };
     const field = layer.layout["text-field"];
@@ -86,12 +90,12 @@ function extend(bounds: LngLatBounds, { type, coordinates }: Segment["geometry"]
 }
 
 export function createMap(container: HTMLElement, features: Segment[], closures: Closure[],
-  onView: (view: View) => void, onSelect: (key: string) => void, onError: () => void) {
+  { onView, onSelect, onDrag, onError }: { onView: (view: View) => void; onSelect: (key: string) => void; onDrag: () => void; onError: () => void }) {
   const css = getComputedStyle(container);
   const color = (name: string) => css.getPropertyValue(name).trim();
-  const map = new Map({ container, ...initialView(), minZoom: 4, maxZoom: 18, attributionControl: false,
+  const view = initialView();
+  const map = new Map({ container, ...view, minZoom: 4, maxZoom: 18, attributionControl: false,
     dragRotate: false, touchPitch: false, locale: {
-      "AttributionControl.ToggleAttribution": "出典と地図の見方",
       "NavigationControl.ZoomIn": "拡大", "NavigationControl.ZoomOut": "縮小",
       "GeolocateControl.FindMyLocation": "現在地を表示", "GeolocateControl.LocationNotAvailable": "現在地を取得できません",
     } });
@@ -101,63 +105,71 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
   map.on("styleimagemissing", ({ id }) => {
     if (id in signs) map.addImage(id, signImage(id as Sign), { pixelRatio: 3 });
   });
-  map.addControl(new AttributionControl({
-    compact: true,
-    customAttribution: [
-      '<a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html" target="_blank" rel="noopener">北海道開発局</a>（除雪）',
-      '<a href="https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/" target="_blank" rel="noopener">北海道地区道路情報</a>（通行止め）',
-    ],
-  }));
-  // 最初から畳む。OpenStreetMap の表記は凡例の端に常に出している。
-  const credit = container.querySelector(".maplibregl-ctrl-attrib")!;
-  credit.classList.add("maplibregl-compact");
-  credit.classList.remove("maplibregl-compact-show");
-  credit.removeAttribute("open");
-  const note = document.createElement("p");
-  note.className = "map-note";
-  note.textContent = "公開情報を加工した非公式地図です。除雪実績は国道等が対象で、検索時の路線との対応は推定です。";
-  credit.querySelector("summary")?.after(note);
   map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
-  map.addControl(new GeolocateControl({}), "bottom-right");
-  if (features.length) map.addControl({
+  map.addControl(new GeolocateControl({ fitBoundsOptions: { maxZoom: 12 } }), "bottom-right");
+  const whole = document.createElement("button");
+  whole.textContent = "全道";
+  whole.title = "北海道の全体を表示";
+  whole.onclick = overview;
+  map.addControl({
     onAdd() {
       const group = document.createElement("div");
       group.className = "maplibregl-ctrl maplibregl-ctrl-group";
-      const button = document.createElement("button");
-      button.textContent = "全体";
-      button.title = "除雪した道をすべて表示";
-      button.onclick = overview;
-      group.append(button);
+      group.append(whole);
       return group;
     },
     onRemove() { /* 地図と一緒に取り除かれる。 */ },
   }, "bottom-right");
   map.setStyle("https://tiles.openfreemap.org/styles/liberty", {
     localIdeographFontFamily: '"Hiragino Sans", "Noto Sans JP", sans-serif',
-    transformStyle: (_, style) => ({ ...localize(style, color("--no-data"), container.parentElement?.dataset.theme === "dark"),
+    transformStyle: (_, style) => ({ ...localize(style, color("--no-data"), document.documentElement.dataset.theme !== "light"),
       transition: { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240, delay: 0 } }),
   });
 
-  const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 16, maxWidth: "280px" });
-  // 一覧から道へ寄る前の表示範囲。寄っている間は一覧を入れ替えず、閉じたらここへ戻す。
+  const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 14, maxWidth: "260px" });
+  // 通行止めへ寄る前の表示範囲。寄っている間は一覧を入れ替えず、閉じたらここへ戻す。
   let origin: { center: LngLatLike; zoom: number } | null = null;
-  let showing = false;
-  popup.on("close", () => {
-    if (showing) return;
-    onSelect("");
-    if (origin) { origin = null; reportView(); }
-  });
-  function show(at: LngLatLike, text: string, kind: string) {
-    showing = true;
-    popup.setLngLat(at).setText(text).addTo(map);
-    showing = false;
+  let chosen = "";
+  let chosenAt: LngLatLike | null = null;
+  function show(at: LngLatLike, text: string, kind: string, note = "") {
+    const body = document.createElement("div");
+    body.append(text);
+    if (note) body.append(Object.assign(document.createElement("small"), { textContent: note }));
+    popup.setLngLat(at).setDOMContent(body).addTo(map);
     popup.getElement().dataset.kind = kind;
   }
-
-  function showClosure(road: Pick<Closure["properties"], "label" | "place" | "reason" | "until">, at: LngLatLike) {
-    show(at, road.label, "closed");
-    onSelect(closureKey(road));
+  function showSnow(at: LngLatLike, colorClass: number) {
+    show(at, colorClass === 0 ? "除雪中" : `${statuses[colorClass].label}${colorClass === 1 ? "" : "前"}に除雪`, `snow${Math.min(colorClass, 2)}`,
+      colorClass === 0 ? "情報を取得した時点" : "");
   }
+  function choose(key: string, at: LngLatLike | null = null) {
+    chosen = key;
+    chosenAt = at;
+    popup.remove();
+    const ids = closures.filter(({ properties }) => closureKey(properties) === key).map(({ properties }) => properties.id);
+    if (map.getLayer("closedFocus")) map.setFilter("closedFocus", ["in", ["get", "id"], ["literal", key ? ids : []]]);
+    onSelect(key);
+  }
+
+  // スマホでは検索欄とパネルが地図に重なる。隠れていない部分だけを表示範囲として扱う。
+  let inset = { top: 0, bottom: 0 };
+  const visible = () => {
+    const { clientWidth: width, clientHeight: height } = container;
+    return { width, top: inset.top, bottom: Math.max(inset.top + 1, height - inset.bottom), height };
+  };
+  function setInset(next: typeof inset) {
+    const first = !inset.bottom && next.bottom > 0;
+    inset = next;
+    // 初めて開いたときは、札幌が検索欄とパネルの間の中央に来るようにする。
+    if (first && view === home) map.easeTo({ center: home.center, offset: offset(), duration: 0 });
+    if (chosenAt) {
+      const { x, y } = map.project(chosenAt);
+      const { width, top, bottom } = visible();
+      if (x < 0 || x > width || y < top + 16 || y > bottom - 16) map.easeTo({ center: chosenAt, offset: offset(), duration: 400 }, { visiting: true });
+    }
+    if (!chosen) reportView();
+  }
+  const offset = (): [number, number] => [0, (inset.top - inset.bottom) / 2];
 
   let routeReady = false;
   let selection: Selection | null = null;
@@ -173,12 +185,13 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
   map.on("zoomend", () => { if (routeReady && shapeZoom() !== shape) drawRoads(); });
   function selectRoute(next: Selection | null) {
     if (!next && !selection) return;
-    popup.remove();
+    choose("");
     origin = null;
+    whole.textContent = next ? "全体" : "全道";
+    whole.title = next ? "路線の全体を表示" : "北海道の全体を表示";
     if (next && !selection) previous = { center: map.getCenter(), zoom: map.getZoom() };
     selection = next;
     if (routeReady) drawRoads();
-    map.resize();
     if (next) overview();
     else if (previous) {
       map.easeTo({ ...previous, duration: 400 });
@@ -221,7 +234,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     }
     addDirections(map, before);
     map.addLayer({
-      id: "times", type: "symbol", source: "snow", minzoom: 10,
+      id: "times", type: "symbol", source: "snow", minzoom: 11.5,
       layout: {
         "symbol-placement": "line", "symbol-spacing": 180, "symbol-sort-key": ["get", "colorClass"],
         "text-field": ["case", ["==", ["get", "colorClass"], 0], "作業中", ["get", "label"]],
@@ -244,26 +257,42 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
       const hit = map.queryRenderedFeatures(event.point, { layers })[0]
         ?? map.queryRenderedFeatures([[x - 3, y - 3], [x + 3, y + 3]], { layers })[0]
         ?? map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers })[0];
-      if (!hit) return void popup.remove();
+      if (!hit) {
+        choose("");
+        origin = null;
+        reportView();
+        // 線のない道を押したとき、情報がないのか対象外なのかを言葉で答える。
+        const road = map.queryRenderedFeatures([[x - 6, y - 6], [x + 6, y + 6]]).find(f => f.sourceLayer === "transportation" && /^(motorway|trunk|primary|secondary|tertiary|minor)/.test(f.properties.class));
+        if (!road) return;
+        if (road.properties.class === "trunk" || (road.properties.class === "motorway" && road.properties.toll === undefined)) {
+          show(event.lngLat, "9時間以内の除雪情報なし", "none", "除雪されていないとは限りません");
+        } else show(event.lngLat, "除雪情報の対象外の道", "none", "除雪情報は国道と一部の高速道路だけです");
+        return;
+      }
       const { colorClass, ...road } = hit.properties;
-      if (origin) { origin = null; reportView(); }
-      if (colorClass === undefined) return showClosure(road as Closure["properties"], event.lngLat);
-      onSelect("");
-      show(event.lngLat, colorClass === 0 ? "除雪作業中" : `${road.label}${colorClass === 1 ? "" : "前"}に除雪`, `snow${Math.min(colorClass, 2)}`);
+      if (colorClass === undefined) {
+        origin ??= { center: map.getCenter(), zoom: map.getZoom() };
+        return choose(closureKey(road as Closure["properties"]), event.lngLat);
+      }
+      choose("");
+      origin = null;
+      reportView();
+      showSnow(event.lngLat, colorClass);
     });
+    for (const id of ["closedMark", "closedOutline", "snow0", "snow1", "snow2"]) {
+      map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
+    }
   });
   function reportView() {
-    const bounds = map.getBounds();
-    const [west, south, east, north] = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
-    const { lng, lat } = map.getCenter();
-    onView({ west, south, east, north, center: [lng, lat] });
+    const { width, top, bottom } = visible();
+    const northWest = map.unproject([0, top]), southEast = map.unproject([width, bottom]);
+    const { lng, lat } = map.unproject([width / 2, (top + bottom) / 2]);
+    onView({ west: northWest.lng, south: southEast.lat, east: southEast.lng, north: northWest.lat, center: [lng, lat], zoom: map.getZoom() });
   }
   reportView();
-  // 一覧が開いて地図が縮んでも、選んだ場所を見える所に残す。
-  map.on("resize", () => {
-    const at = popup.isOpen() && popup.getLngLat();
-    if (at && !map.getBounds().contains(at)) map.panTo(at, {}, { visiting: true });
-  });
+  map.on("dragstart", onDrag);
+  // 通行止めを見ている間に手で動かしたら、閉じても元の範囲へは戻さない。
   map.on("movestart", event => { if (!("visiting" in event)) origin = null; });
   map.on("moveend", event => {
     if ("visiting" in event) return;
@@ -272,38 +301,51 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     if (selection) return;
     try { localStorage.setItem(viewKey, JSON.stringify([lng, lat, map.getZoom()])); } catch { /* 保存は任意 */ }
   });
-  const padding = { top: 64, right: 80, bottom: 56, left: 48 };
+  const padding = () => {
+    const wide = container.clientWidth > 600;
+    return { top: inset.top + (wide ? 64 : 32), right: wide ? 88 : 64, bottom: inset.bottom + (wide ? 64 : 32), left: wide ? 64 : 32 };
+  };
 
   function point(road: VisibleRoad) {
-    origin ??= { center: map.getCenter(), zoom: map.getZoom() };
     const bounds = new LngLatBounds();
-    for (const { properties, geometry } of closures) {
-      if (closureKey(properties) === road.key) extend(bounds, geometry);
-    }
-    // 名前は寄った画面の中央に近い点へ出し、操作ボタンの下に隠れないようにする。
-    const center = bounds.getCenter();
-    const points = closures.filter(({ properties }) => closureKey(properties) === road.key)
-      .flatMap(({ geometry }) => geometry.type === "LineString" ? geometry.coordinates : geometry.coordinates.flat());
-    const [lng, lat] = points.reduce((a, b) => Math.hypot(a[0] - center.lng, a[1] - center.lat) <= Math.hypot(b[0] - center.lng, b[1] - center.lat) ? a : b);
-    showClosure(road, { lng, lat });
-    map.fitBounds(bounds, { padding, maxZoom: 11.5, linear: true, duration: 700 }, { visiting: true });
+    for (const { properties, geometry } of closures) if (closureKey(properties) === road.key) extend(bounds, geometry);
+    // 位置を照合できていない規制は、説明だけを出す。
+    if (bounds.isEmpty()) return choose(road.key);
+    origin ??= { center: map.getCenter(), zoom: map.getZoom() };
+    choose(road.key);
+    // 説明が開いてパネルの高さが決まってから寄る。
+    requestAnimationFrame(() => requestAnimationFrame(() =>
+      map.fitBounds(bounds, { padding: padding(), maxZoom: 10.5, linear: true, duration: 700 }, { visiting: true })));
   }
 
   function back() {
     const to = origin;
     origin = null;
-    popup.remove();
-    if (to) map.easeTo({ ...to, duration: 700 }, { visiting: true });
+    choose("");
+    if (to) map.easeTo({ ...to, duration: 700 }, { visiting: true }).once("moveend", reportView);
+    else reportView();
+  }
+
+  function goTo({ at }: Place) {
+    choose("");
+    origin = null;
+    // 路線を表示中に場所を選んだら、路線を検索する前の範囲へは戻さない。
+    previous = null;
+    map.flyTo({ center: at, zoom: home.zoom, offset: offset(), duration: 900 });
+  }
+
+  // いちばん新しい除雪の場所を見せる。縮尺は変えない。
+  function spot(at: [number, number], colorClass: number) {
+    choose("");
+    origin = null;
+    showSnow(at, colorClass);
+    map.easeTo({ center: at, offset: offset(), duration: 700 });
   }
 
   function overview() {
-    if (selection) {
-      map.fitBounds(routeBounds(selection.route), { padding, maxZoom: 13, duration: 500 });
-      return;
-    }
-    const bounds = new LngLatBounds();
-    for (const { geometry } of features) extend(bounds, geometry);
-    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding, maxZoom: 13 });
+    popup.remove();
+    if (selection) return void map.fitBounds(routeBounds(selection.route), { padding: padding(), maxZoom: 13, duration: 500 });
+    map.fitBounds([[139.4, 41.4], [145.8, 45.5]], { padding: { ...padding(), left: 16, right: 16 }, duration: 700 });
   }
-  return { selectRoute, point, back, remove: () => map.remove() };
+  return { selectRoute, point, back, goTo, spot, setInset, remove: () => map.remove() };
 }

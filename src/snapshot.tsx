@@ -2,18 +2,27 @@ import { useEffect, useState } from "react";
 
 export type Meta = { demo: boolean; paused?: boolean; failed?: boolean; fetchedAt: string | null };
 
+// 電波が一瞬切れただけで情報が消えないよう、1回だけやり直す。
+export async function getJson(path: string, signal: AbortSignal) {
+  const get = async () => {
+    const response = await fetch(`./data/${path}.json`, { signal, cache: "no-cache" });
+    if (!response.ok) throw new Error(`${response.status}`);
+    return response.json();
+  };
+  return get().catch(error => {
+    if (signal.aborted) throw error;
+    return new Promise(done => setTimeout(done, 800)).then(get);
+  });
+}
+
 export function useSnapshot<T extends Meta>(source: string, field: keyof T) {
   const [data, setData] = useState<T | null>();
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      const get = () => fetch(`./data/${source}.json`, { signal: controller.signal, cache: "no-cache" });
-      // 電波が一瞬切れただけで通行止めが消えないよう、1回だけやり直す。
-      const response = await get().catch(() => new Promise(done => setTimeout(done, 800)).then(get));
-      if (!response.ok) throw new Error();
-      const value = await response.json();
+      const value = await getJson(source, controller.signal);
       if (!Array.isArray(value[field]) || typeof value.demo !== "boolean") throw new Error();
-      setData(old => old && !old.failed && old.fetchedAt === value.fetchedAt &&
+      setData(old => old && !old.failed && old.paused === value.paused && old.fetchedAt === value.fetchedAt &&
         !value.failed ? old : value);
     }
     async function refresh() {
@@ -36,22 +45,32 @@ export function elapsed(milliseconds: number) {
   return `${Math.floor(minutes / 60 / 24)}日前`;
 }
 
-export function Freshness({ data }: { data: Meta | null | undefined }) {
+// 今日のものは時刻だけ、それより前は日付も付ける。
+function stamp(time: number, now: number) {
+  const format = (at: number, options: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", ...options });
+  const day = (at: number) => format(at, { month: "numeric", day: "numeric" });
+  return `${day(time) === day(now) ? "" : `${day(time)} `}${format(time, { hour: "numeric", minute: "2-digit" })}`;
+}
+
+// 除雪と通行止めは別々に取得している。状態が同じなら1つにまとめ、違うときだけ分けて出す。
+export function Freshness({ sources }: { sources: [string, Meta | null | undefined][] }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
   }, []);
-  if (data === undefined) return <small>読み込み中</small>;
-  if (!data) return <small><b>読み込めませんでした</b></small>;
-  if (data.demo) return <small><b>デモ（合成データ）</b></small>;
-  const time = Date.parse(data.fetchedAt ?? "");
-  if (!Number.isFinite(time)) return <small>{data.failed ? <b>更新できませんでした</b> : "取得時刻不明"}</small>;
-  const age = now - time;
-  const clock = new Date(time).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" });
-  return <small title={`${clock}に取得`}>
-    {data.paused && <b>自動更新停止中　</b>}
-    {data.failed && <b>更新できず前回分　</b>}
-    {age >= 30 * 60000 ? <b>{elapsed(age)}</b> : elapsed(age)}に取得
-  </small>;
+  const lines = sources.map(([name, data]) => {
+    const time = Date.parse(data?.fetchedAt ?? "");
+    const known = Number.isFinite(time);
+    const text = data === undefined ? "読み込み中" : !data ? "読み込めませんでした" : data.demo ? "デモ（合成データ）"
+      : !known ? data.failed ? "更新できませんでした" : "取得時刻不明"
+      : `${stamp(time, now)}取得・${data.failed ? "更新できず" : data.paused ? "自動更新停止中" : elapsed(now - time)}`;
+    const clock = known ? new Date(time).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" }) : "";
+    return { paused: data?.paused, name, text, clock, time: known && !data?.failed && !data?.demo ? time : NaN, old: !data ? data === null : data.demo || !!data.failed || !!data.paused || (known && now - time >= 30 * 60000) };
+  });
+  // 数秒違いで取得したものは、分をまたいでも同じ回として扱う。古いほうの時刻を出す。
+  lines.sort((a, b) => a.time - b.time);
+  const same = lines.every(({ text, time, paused }) => paused === lines[0].paused && (text === lines[0].text || Math.abs(time - lines[0].time) < 2 * 60000));
+  return <small className="fresh">{(same ? lines.slice(0, 1) : lines).map(({ name, text, clock, old }) =>
+    <span key={name} data-old={old || undefined} title={clock && `${clock}に取得`}>{same ? "" : `${name} `}{text}</span>)}</small>;
 }

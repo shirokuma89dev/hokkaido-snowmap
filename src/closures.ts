@@ -11,13 +11,18 @@ export type Closure = Feature<LineString | MultiLineString, Details & {
   point: [number, number];
 }>;
 
-export type View = { west: number; south: number; east: number; north: number; center: [number, number] };
-export type VisibleRoad = Details & { key: string; name: string; label: string; note: string; winter: boolean; at: [number, number] };
+export type View = { west: number; south: number; east: number; north: number; center: [number, number]; zoom: number };
+export type VisibleRoad = Details & { key: string; name: string; label: string; note: string; winter: boolean; at: [number, number] | null };
 
 export const closureKey = ({ label, place, reason, until }: Pick<Closure["properties"], "label" | "place" | "reason" | "until">) =>
   [label, place, reason, until ?? ""].join("|");
 
-// 範囲内に頂点がある規制を路線と場所ごとにまとめ、冬期以外、中心に近い順に並べる。
+// 拡大すると頂点が画面の外に出ることがあるため、点ではなく辺が範囲にかかるかを見る。
+export function crosses([ax, ay]: number[], [bx, by]: number[], view: Pick<View, "west" | "south" | "east" | "north">) {
+  return Math.min(ax, bx) <= view.east && Math.max(ax, bx) >= view.west && Math.min(ay, by) <= view.north && Math.max(ay, by) >= view.south;
+}
+
+// 範囲内を通る規制を路線と場所ごとにまとめ、冬期以外、中心に近い順に並べる。
 export function closuresInView(closures: Closure[], view: View): VisibleRoad[] {
   const roads = new globalThis.Map<string, VisibleRoad & { distance: number }>();
   const scale = Math.cos(view.center[1] * Math.PI / 180);
@@ -25,8 +30,8 @@ export function closuresInView(closures: Closure[], view: View): VisibleRoad[] {
     const { name, label, kind, place, from, to, reason, until } = properties;
     const key = closureKey(properties);
     const lines = geometry.type === "LineString" ? [geometry.coordinates] : geometry.coordinates;
+    if (!lines.some(line => line.some((p, i) => crosses(line[Math.max(0, i - 1)], p, view)))) continue;
     for (const [lon, lat] of lines.flat()) {
-      if (lon < view.west || lon > view.east || lat < view.south || lat > view.north) continue;
       const distance = Math.hypot((lon - view.center[0]) * scale, lat - view.center[1]);
       if (distance >= (roads.get(key)?.distance ?? Infinity)) continue;
       const note = label.slice(name.length).trim();
@@ -43,6 +48,9 @@ export function addClosures(map: Map, features: Closure[], before?: string) {
   const width = (scale: number): ExpressionSpecification =>
     ["interpolate", ["linear"], ["zoom"], 5, 1.6 * scale, 9, 3.2 * scale, 14, 6.5 * scale];
   const layout = { "line-cap": "round", "line-join": "round" } as const;
+  // 選んだ規制だけ、外側に明るい縁を足す。対象は map.ts で切り替える。
+  map.addLayer({ id: "closedFocus", type: "line", source: "closures", layout, filter: ["in", ["get", "id"], ["literal", []]],
+    paint: { "line-color": color("--ink"), "line-width": width(3) } }, before);
   // 端も丸く回り込ませ、始点と終点が分かるようにする。
   for (const [id, name, scale] of [["closedOutline", "--closed-outline", 2], ["closedLine", "--closed-line", 1.1]] as const) {
     map.addLayer({ id, type: "line", source: "closures", layout, paint: { "line-color": color(name), "line-width": width(scale) } }, before);

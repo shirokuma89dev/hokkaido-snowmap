@@ -1,21 +1,21 @@
 /* 色は状態を伝えるためだけに使う。部品は白と灰で作る。 */
-main {
+:root {
   color-scheme: dark;
-  --canvas: #070b10; --paper: #121922; --board: #1b2531; --raised: #253242; --line: #2a3644; --ink: #f4f7fa; --muted: #9dabb9;
-  --water: #0c1a2a;
+  --canvas: #05090e; --paper: #0d141c; --board: #17212c; --raised: #22303e; --line: #26323f; --ink: #f2f6fa; --muted: #9babbb;
+  --water: #070d14;
   --snow0: #ffa63d; --snow0-soft: #715838;
   --snow1: #7fe6ff;
   --snow2: #4d7fd6;
-  --road-bed: #242e36; --no-data: #6c7b8a;
+  --road-bed: #161f28; --no-data: #66788a; --route: #b4c0cc;
   --closed-line: #2b0d12; --closed-outline: #ff4d57;
 }
-main[data-theme=light] {
+:root[data-theme=light] {
   color-scheme: light;
-  --canvas: #dfe6ed; --paper: #fff; --board: #f3f6f9; --raised: #e6ecf3; --line: #d5dce3; --ink: #10161c; --muted: #55616c;
-  --water: #b5d0e3;
+  --canvas: #dde4eb; --paper: #fff; --board: #f0f4f8; --raised: #e2e9f0; --line: #d9e0e7; --ink: #10161c; --muted: #55616c;
+  --water: #b9d2e4;
   --snow0: #ff6f00; --snow0-soft: #ffc48f;
   --snow1: #0084ff;
-  --snow2: #2f5fb3;
-  --road-bed: #e0e9ec; --no-data: #8a96a1;
+  --snow2: #4a6db0;
+  --road-bed: #e6edf0; --no-data: #8a96a1; --route: #5d6873;
   --closed-line: #4a161d; --closed-outline: #f01f33;
 }
