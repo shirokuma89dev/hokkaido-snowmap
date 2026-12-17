@@ -23,3 +23,24 @@ test("全10地域の合成入力を結合し、ファイル不足時は前回出
   assert.throws(build);
   assert.equal(await readFile(output, "utf8"), saved);
 });
+
+test("開発局の取得失敗時は前回分を残し、札幌市だけ更新する（合成データ）", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "snowmap-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL("../../scripts/prepare.mjs", import.meta.url));
+  const city = await readFile(new URL("../pages/demo/city.html", import.meta.url), "utf8");
+  await writeFile(join(cwd, "input.json"), "[]");
+  execFileSync(process.execPath, [script, "input.json"], { cwd });
+  await writeFile(join(cwd, "mock.mjs"), `
+    globalThis.fetch = async url => url.includes("city.sapporo.jp")
+      ? new Response(${JSON.stringify(city)}) : new Response(null, { status: 503 });
+  `);
+  assert.throws(() => execFileSync(process.execPath, ["--import", "./mock.mjs", script, "--fetch"], { cwd, stdio: "pipe" }));
+  const roads = JSON.parse(await readFile(join(cwd, "public/data/hkd.json"), "utf8"));
+  assert.equal(roads.failed, true);
+  assert.equal(roads.fetchedAt, null);
+  assert.deepEqual(roads.features, []);
+  const updated = JSON.parse(await readFile(join(cwd, "public/data/sapporo.json"), "utf8"));
+  assert.equal(updated.districts.length, 1);
+  assert.ok(Date.parse(updated.fetchedAt));
+});

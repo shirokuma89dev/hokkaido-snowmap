@@ -1,22 +1,63 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { parseSegments } from "../src/hkd/parse.ts";
+import { parseDispatch } from "../src/sapporo/parse.mjs";
 
 const [input, directory] = process.argv.slice(2);
-if (!input) throw new Error("保存した JSON のパス、--all ディレクトリ、または --demo を指定してください");
 const demo = input === "--demo";
-const all = input === "--all";
-if (all && !directory) throw new Error("全道10地域の保存先を指定してください");
-const files = all
-  ? Array.from({ length: 10 }, (_, i) => `${directory}/dspMlineZl16_${i + 1}.json`)
-  : [demo ? "poc/pages/demo/data.json" : input];
-
-const features = [];
-for (const file of files) {
-  const rows = JSON.parse(await readFile(file, "utf8"));
-  for (const feature of parseSegments(rows)) features.push(feature);
+const live = input === "--fetch";
+const all = live || input === "--all";
+const singleFile = demo ? "poc/pages/demo/data.json" : input;
+if (!input || (input === "--all" && !directory)) {
+  throw new Error("JSON のパス、--all ディレクトリ、--fetch、--city HTML または --demo を指定してください");
 }
-const output = "public/data/hkd.json";
+
+async function download(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "error" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
+  return response.text();
+}
+
+async function prepareRoads() {
+  const features = [];
+  for (let region = 1; region <= (all ? 10 : 1); region++) {
+    const file = `dspMlineZl16_${region}.json`;
+    const text = live
+      ? await download(`https://info-road.hdb.hkd.mlit.go.jp/snowplow/json/${file}`)
+      : await readFile(all ? `${directory}/${file}` : singleFile, "utf8");
+    for (const feature of parseSegments(JSON.parse(text))) features.push(feature);
+  }
+  return { all, features };
+}
+
+async function prepareCity() {
+  const html = live
+    ? await download("https://www4.city.sapporo.jp/cgi-bin/kensetsu/yuki/jyosetsu.cgi")
+    : await readFile(demo ? "poc/pages/demo/city.html" : directory, "utf8");
+  return parseDispatch(html);
+}
+
 await mkdir("public/data", { recursive: true });
-await writeFile(output + ".tmp", JSON.stringify({ demo, all, features }));
-await rename(output + ".tmp", output);
-console.log(`${features.length} 区間を ${output} に保存しました`);
+async function save(source, prepare) {
+  const path = `public/data/${source}.json`;
+  let data;
+  try {
+    data = { ...await prepare(), demo, fetchedAt: live ? new Date().toISOString() : null };
+  } catch (error) {
+    if (!live) throw error;
+    console.error(source, error);
+    process.exitCode = 1;
+    // 片方の取得失敗でも、もう片方の更新を続ける。
+    let saved;
+    try {
+      saved = JSON.parse(await readFile(path, "utf8"));
+    } catch (readError) {
+      if (readError.code !== "ENOENT") throw readError;
+    }
+    data = { ...(saved?.demo === false ? saved : {}), failed: true };
+  }
+  await writeFile(path + ".tmp", JSON.stringify(data));
+  await rename(path + ".tmp", path);
+}
+
+if (input !== "--city") await save("hkd", prepareRoads);
+if (demo || live || input === "--city") await save("sapporo", prepareCity);

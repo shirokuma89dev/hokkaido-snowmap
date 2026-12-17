@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseDispatch } from "./parse.mjs";
+import { parseDispatch } from "../../src/sapporo/parse.mjs";
 
 const html = await readFile(new URL("../pages/demo/city.html", import.meta.url), "utf8");
 

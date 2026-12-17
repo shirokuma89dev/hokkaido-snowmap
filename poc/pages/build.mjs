@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { parseSegments } from "../../src/hkd/parse.ts";
-import { parseDispatch } from "../sapporo/parse.mjs";
+import { parseDispatch } from "../../src/sapporo/parse.mjs";
 import { renderPage } from "./render.mjs";
 
 const input = process.argv[2];
