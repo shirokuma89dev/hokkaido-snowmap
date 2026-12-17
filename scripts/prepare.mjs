@@ -16,7 +16,13 @@ if (!input || (input === "--all" && !directory)) {
 async function download(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "error" });
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
-  return response.text();
+  const body = await response.text();
+  if (url.endsWith(".json") && body.trimStart().startsWith("<")) {
+    const title = body.match(/<title[^>]*>([^<]*)/i)?.[1] ?? "";
+    const message = body.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    throw new Error(`JSONの代わりにHTMLを受信: ${response.status} ${response.headers.get("content-type")} ${title.slice(0,80)} ${message.slice(0,180)}`);
+  }
+  return body;
 }
 
 async function prepareRoads() {
