@@ -7,10 +7,10 @@ export type Segment = Feature<LineString | MultiLineString, {
 }>;
 
 export const statuses = [
-  { label: "除雪作業中（直近15分）", color: "#dc2626" },
-  { label: "3時間以内", color: "#185adb" },
-  { label: "3〜6時間", color: "#168044" },
-  { label: "6〜9時間", color: "#eab308" },
+  { label: "除雪作業中（直近15分）", color: "#df5800" },
+  { label: "3時間以内", color: "#124bd0" },
+  { label: "3〜6時間", color: "#337ec7" },
+  { label: "6〜9時間", color: "#649fc2" },
 ];
 
 // 公式地図で扱う2次元の線だけを読み取る。
