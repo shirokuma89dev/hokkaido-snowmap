@@ -5,7 +5,7 @@ import "./style.css";
 import { statuses, type Segment } from "./hkd/parse";
 import { createMap } from "./map";
 
-type Snapshot = { demo: boolean; features: Segment[] };
+type Snapshot = { demo: boolean; all: boolean; features: Segment[] };
 
 function App() {
   const container = useRef<HTMLDivElement>(null);
@@ -34,8 +34,8 @@ function App() {
     <div ref={container} id="map" />
     <footer>
       <div className="heading">
-        <strong>石狩・空知の除雪実績</strong>
-        <a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/view_01.html?ido=43.34&keido=141.67&area=7&zoom=12">北海道開発局</a>
+        <strong>{snapshot?.all ? "北海道全域" : "石狩・空知"}の除雪実績</strong>
+        <a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html">北海道開発局</a>
       </div>
       <div role="status">{error || (!snapshot && "読み込み中…")}</div>
       {snapshot && <>
