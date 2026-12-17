@@ -1,15 +1,9 @@
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseDispatch } from "./parse.mjs";
 
-// 合成データ
-const html = `<p class="align-right">2026年1月2日3時00分現在</p>
-<section class="area josetsu">
-<div class="area_ttl"><h4>例区 東地区（山側）</h4></div>
-<dt>作業状況 (1日18時～現在）</dt><dd><span class="jst03"></span></dd>
-<dt>作業実施理由</dt><dd>降雪</dd>
-<dt><span class="jst03"></span></dt><dd>作業中</dd>
-</section>`;
+const html = await readFile(new URL("../pages/demo/city.html", import.meta.url), "utf8");
 
 test("地区の補足、対象期間、公式凡例と理由を保持する", () => {
   assert.deepEqual(parseDispatch(html), {
