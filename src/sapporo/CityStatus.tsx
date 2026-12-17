@@ -30,7 +30,7 @@ export function CityStatus({ view }: { view: View | null }) {
   return <section className="plate city" aria-labelledby="city-title">
     <header>
       <h2 id="city-title">札幌市の生活道路</h2>
-      {city?.asOf && !city.failed && !city.demo ? <small>{city.asOf.replace(/^\d+年/, "")}</small> : <Freshness data={city} />}
+      {city?.asOf && !city.failed && !city.demo ? <small>{city.asOf.replace(/^\d+年/, "")}</small> : <Freshness sources={[["札幌市", city]]} />}
     </header>
     {districts.length > 0 && <>
       <select aria-label="地区" value={mine ? name : ""} onChange={event => {

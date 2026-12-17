@@ -1,152 +1,235 @@
-import { RouteSearch } from "./routes/RouteSearch";
-import { onRoute, routeSnow, type Route } from "./routes/search";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@fontsource/ibm-plex-sans-jp/500.css";
 import "@fontsource/ibm-plex-sans-jp/600.css";
 import "@fontsource/ibm-plex-sans-condensed/latin-600.css";
 import "./style.css";
-import { type Segment } from "./hkd/parse";
-import { useGlide } from "./glide";
-import { createMap } from "./map";
-import { Freshness, useSnapshot, type Meta } from "./snapshot";
-import { ClosedMark, External, Next, RouteSign } from "./icons";
 import { closuresInView, type Closure, type VisibleRoad, type View } from "./closures";
+import { useGlide } from "./glide";
+import { type Segment } from "./hkd/parse";
+import { latest } from "./hkd/status";
+import { Back, Close, ClosedMark, External, Next, Moon, RouteSign, Sun } from "./icons";
+import { createMap } from "./map";
+import { distance, nearestPlace } from "./places/places";
+import { onRoute, routeSnow, type Route } from "./routes/search";
+import { Search } from "./Search";
+import { useSheet } from "./sheet";
+import { Freshness, useSnapshot, type Meta } from "./snapshot";
 
-type Restrictions = Meta & { features: Closure[]; unmapped?: { name: string }[] };
+type Unmapped = { id: string; name: string; from?: string; to?: string; place?: string; reason?: string; until?: string | null; winter?: boolean };
+type Restrictions = Meta & { features: Closure[]; unmapped?: Unmapped[] };
 type Roads = Meta & { all: boolean; features: Segment[] };
 
-function reopening(until: string | null | undefined, withTime = false) {
+function reopening(until: string | null | undefined, withTime = false, withYear = false) {
   if (until === undefined) return "再開日は不明";
   if (until === null) return "再開日は未発表";
   const [, year, month, day, hour, minute] = until.match(/(\d+)-(\d+)-(\d+)T(\d+):(\d+)/)!.map(Number);
   const time = !withTime || (hour === 23 && minute === 59) ? "" : `${hour}時${minute ? `${minute}分` : ""}`;
   const ahead = year - new Date().getFullYear();
-  return `${ahead === 0 ? "" : ahead === 1 ? "来年" : `${year}年`}${month}月${day}日${time}まで`;
+  return `${withYear ? `${year}年` : ahead === 0 ? "" : ahead === 1 ? "来年" : `${year}年`}${month}月${day}日${time}まで`;
 }
 const cause = (reason?: string) => reason && reason !== "その他" ? reason : "";
+// 「道道1号 小樽定山渓線」を番号と路線名に分ける。
+const split = (name: string) => [name.split(/\s/)[0], name.split(/\s+/).slice(1).join(" ")];
+
+const everywhere = { west: -180, east: 180, south: -90, north: 90 };
+const snowText = ["除雪中", "3時間以内", "3〜9時間前", "3〜9時間前"];
+const title = (road: VisibleRoad) => split(road.name)[1] || road.place || road.name;
+
+const wideQuery = matchMedia("(min-width: 760px)");
+const useWide = () => useSyncExternalStore(
+  done => { wideQuery.addEventListener("change", done); return () => wideQuery.removeEventListener("change", done); }, () => wideQuery.matches);
 
 function App() {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<ReturnType<typeof createMap> | null>(null);
   const roads = useSnapshot<Roads>("hkd", "features");
   const restrictions = useSnapshot<Restrictions>("closures", "features");
+  const wide = useWide();
   const [view, setView] = useState<View | null>(null);
-  const [expanded, setExpanded] = useState(() => matchMedia("(min-width: 760px)").matches);
-  const [dark, setDark] = useState(() => {
-    try { return localStorage.getItem("snowmap.theme") !== "light"; } catch { return true; }
-  });
+  const [expanded, setExpanded] = useState(false);
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme !== "light");
   const [selected, setSelected] = useState("");
+  const [route, setRoute] = useState<Route | null>(null);
   const [error, setError] = useState("");
+  const panel = useSheet(expanded, setExpanded);
+  const peek = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+
+  // パネルの見えている高さを、地図の操作ボタンの位置と「この範囲」の計算に使う。
+  const measure = () => {
+    const top = document.querySelector<HTMLElement>(".search")!, height = peek.current!.offsetHeight;
+    document.documentElement.style.setProperty("--peek", `${height}px`);
+    map.current?.setInset(wideQuery.matches ? { top: 0, bottom: 0 } : { top: top.offsetTop + top.offsetHeight, bottom: height });
+  };
+  useEffect(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(peek.current!);
+    return () => observer.disconnect();
+  }, [wide]);
 
   useEffect(() => {
     if (roads === undefined || restrictions === undefined) return;
     setSelected("");
     setError("");
     try {
-      map.current = createMap(container.current!, roads?.features ?? [], restrictions?.features ?? [], setView, key => {
-          setSelected(key);
-          if (key) setExpanded(true);
-        },
-        () => setError("地図の一部を読み込めませんでした。通信を確かめて、開き直してください。"));
+      map.current = createMap(container.current!, roads?.features ?? [], restrictions?.features ?? [], {
+        onView: setView,
+        onSelect: key => { setSelected(key); if (key) setExpanded(false); },
+        onDrag: () => setExpanded(false),
+        onError: () => setError("地図の一部を読み込めませんでした。通信を確かめて、開き直してください。"),
+      });
+      measure();
     } catch { setError("地図を表示できませんでした。別のブラウザで開いてください。"); }
     return () => map.current?.remove();
   }, [roads, restrictions, dark]);
 
-  const [route, setRoute] = useState<Route | null>(null);
   const selection = useMemo(() => route ? { route, snow: routeSnow(route, roads?.features ?? []) } : null, [route, roads]);
-  useEffect(() => {
-    map.current?.selectRoute(selection);
-  }, [selection, dark, restrictions, roads]);
+  useEffect(() => { map.current?.selectRoute(selection); }, [selection, dark, restrictions, roads]);
 
-  const closed = useMemo(() => {
-    if (!view || !restrictions) return [];
-    if (!route) return closuresInView(restrictions.features, view);
-    const matching = restrictions.features.filter(f => onRoute(f.properties.name, route.key));
-    return closuresInView(matching, { west: -180, east: 180, south: -90, north: 90, center: view.center });
+  // 表示中の範囲、または検索した路線の通行止め。範囲に1つもなければ、近い所を outside に入れる。
+  const { closed, outside } = useMemo(() => {
+    if (!view || !restrictions) return { closed: [], outside: [] };
+    const all = { ...view, ...everywhere };
+    if (route) {
+      // 位置を照合できない規制も、路線名が合えば落とさずに載せる。
+      const unmapped = (restrictions.unmapped ?? []).filter(item => onRoute(item.name, route.key)).map((item): VisibleRoad =>
+        ({ ...item, key: item.id, label: `${item.name} ${item.winter ? "冬期" : ""}通行止め`, note: "", winter: !!item.winter, at: null }));
+      return { closed: [...closuresInView(restrictions.features.filter(f => onRoute(f.properties.name, route.key)), all), ...unmapped], outside: [] };
+    }
+    const closed = closuresInView(restrictions.features, view);
+    return { closed, outside: closed.length ? [] : closuresInView(restrictions.features, all).filter(road => !road.winter).slice(0, 3) };
   }, [route, restrictions, view]);
-  const list = useGlide<HTMLUListElement>();
-  // 地図で選んだ道も、一覧の見える位置に出す。
-  useEffect(() => {
-    const row = list.current?.querySelector<HTMLElement>("[aria-pressed=true]");
-    if (!row) return;
-    // 行が開く動きの途中では高さが決まらないため、終わってから送る。
-    let current = true;
-    Promise.allSettled(list.current!.getAnimations().map(animation => animation.finished)).then(() => {
-      if (!current) return;
-      row.scrollIntoView({ block: "nearest" });
-    });
-    return () => { current = false; };
-  }, [list, selected]);
+  const current = closed.filter(road => !road.winter), seasonal = closed.filter(road => road.winter);
+  const road = [...closed, ...outside].find(item => item.key === selected);
 
-  const row = (road: VisibleRoad) => {
-    const open = selected === road.key;
-    return <li key={road.key} data-key={road.key}>
-      <button aria-pressed={open} onClick={() => open ? map.current?.back() : map.current?.point(road)}>
-        <RouteSign name={road.name} />
-        <strong>{road.place ?? road.name}</strong>
-        <time data-soon={(road.until && Date.parse(road.until) - Date.now() < 30 * 86400000) || undefined}>{reopening(road.until)}</time>
-        {open && <span className="detail">
-          {road.name}
-          <small>{[cause(road.reason), reopening(road.until, true)].filter(Boolean).join("、")}</small>
-          {road.from && <small>{road.from} から {road.to}</small>}
-          <small>もう一度押すと元の範囲に戻ります</small>
-        </span>}
-      </button>
-    </li>;
-  };
-  const current = closed.filter(road => !road.winter);
-  const seasonal = closed.filter(road => road.winter);
-  // 位置未照合の規制だけがある路線で「掲載なし」と断定しない。
-  const unknown = route && !closed.length && restrictions?.unmapped?.some(item => onRoute(item.name, route.key));
-  const routeCount = view && restrictions && !restrictions.failed && !unknown ? closed.length : null;
-  return <main data-route={route?.key} data-theme={dark ? "dark" : "light"}>
-    <div className="top">
-      <h1>北海道の除雪と通行止め</h1>
-      <span>非公式</span>
-      <a href="https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/">公式情報<External /></a>
-      <button aria-label="ダークモード" aria-pressed={dark} title={dark ? "明るい画面にする" : "暗い画面にする"}
-        onClick={() => {
-          setDark(!dark);
-          try { localStorage.setItem("snowmap.theme", dark ? "light" : "dark"); } catch { /* 保存は任意 */ }
-        }}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
-        </svg>
-      </button>
-    </div>
-    <RouteSearch route={route} count={routeCount} expanded={expanded} onToggle={() => setExpanded(!expanded)} onChange={next => {
-      setRoute(next);
-      setSelected("");
-      setExpanded(!next && matchMedia("(min-width: 760px)").matches);
-    }} />
+  // PC では一覧が常に見えているため、行き先が1つに決まるときだけ面を押せるようにする。
+  const first = closed.length > 1 ? null : closed[0] ?? outside[0];
+
+  const home = view && view.zoom >= 8 ? nearestPlace(view.center, view.zoom >= 11.5).name : null;
+  const place = view && (home ? `${home}周辺` : "北海道");
+  // 見出しの町の実績を優先する。隣町の「除雪中」を、見出しの町のことだと読ませない。
+  const { snow, target, town } = useMemo(() => {
+    const none = { snow: null, target: null, town: "" };
+    if (!view || !roads) return none;
+    const all = { ...everywhere, center: view.center };
+    const found = selection ? latest(selection.snow, all)
+      : home && latest(roads.features, view, at => nearestPlace(at, view.zoom >= 11.5).name === home) || latest(roads.features, view);
+    const at = found?.at ?? (selection ? null : latest(roads.features.map(f => ({ ...f, properties: { ...f.properties, colorClass: 0 } })), all)?.at ?? null);
+    return { snow: found?.colorClass ?? null, target: at, town: at ? nearestPlace(at, view.zoom >= 11.5).name : "" };
+  }, [view, roads, selection, home]);
+  const elsewhere = snow !== null && !route && !!home && town !== home;
+  const covered = !route || route.key.startsWith("国道");
+
+  const open = (road: VisibleRoad) => { setExpanded(false); map.current?.point(road); };
+  const list = useGlide<HTMLUListElement>();
+  useEffect(() => { body.current?.scrollTo(0, 0); }, [route]);
+
+  const row = (road: VisibleRoad, away = false) => <li key={road.key} data-key={road.key}>
+    <button className="row" onClick={() => open(road)}>
+      <RouteSign name={road.name} />
+      <strong>{title(road)}</strong>
+      <small>{[split(road.name)[1] && road.place, away && view && road.at ? `約${Math.round(distance(view.center, road.at))}km先` : reopening(road.until, true)].filter(Boolean).join("・")}</small>
+      <Next />
+    </button>
+  </li>;
+  const group = (title: string, roads: VisibleRoad[], away = false) => roads.length > 0 && <>
+    <li key={title} data-key={title} className="group"><h3>{title}</h3>{!away && <span>{roads.length}か所</span>}</li>
+    {roads.map(item => row(item, away))}
+  </>;
+
+  const ready = !!view && !!restrictions && !(restrictions.failed && !restrictions.fetchedAt);
+  const closedTile = <>
+    <span className="name"><ClosedMark />通行止め</span>
+    <span className="value">{ready ? <><b>{closed.length}</b>か所</> : restrictions === undefined ? "…" : "確認できません"}</span>
+    <small>{ready && (closed.length === 0 ? outside[0]?.at ? `最寄りは約${Math.round(distance(view.center, outside[0].at))}km先` : "掲載なし"
+      : current.length === 0 ? "すべて冬期通行止め" : seasonal.length ? `うち冬期 ${seasonal.length}か所` : `${title(current[0])}${current.length > 1 ? " ほか" : ""}`)}</small>
+  </>;
+  const snowTile = <>
+    <span className="name"><i className="swatch" data-snow={snow ?? (route ? "route" : "none")} />除雪（国道など）</span>
+    <span className="value">{roads === undefined || (roads && !view) ? "…" : !roads ? "確認できません" : !covered ? "対象外" : snow === null ? "情報なし" : elsewhere ? town : snowText[snow]}</span>
+    <small>{!roads ? "" : !covered ? "道道の情報はなし" : snow === null ? target ? `最寄りは${town}周辺` : "未除雪とは限りません" : elsewhere ? `付近で${snowText[snow]}${snow ? "に除雪" : ""}` : home || route ? `${town}の一部の区間` : `${town}など`}</small>
+  </>;
+
+  const fresh = <Freshness sources={[["除雪", roads], ["通行止め", restrictions]]} />;
+  return <main>
     <div ref={container} id="map" />
-    <section className="legend" aria-labelledby="snow-title">
-      <h2 id="snow-title">除雪の状況</h2>
-      <div>
-        {route ? <>
-          <span>通行止め <Freshness data={restrictions} /></span>
-          <span>除雪 <Freshness data={roads} /></span>
-        </> : <Freshness data={roads} />}
-        <small className="credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></small></div>
-      <ul><li>作業中</li><li>3時間以内</li><li>3〜9時間</li><li>{route ? "選択路線" : "データなし"}</li></ul>
-    </section>
-    <aside aria-label={route ? "路線の通行止め" : "この範囲の通行止め"}>
-      <div role="status">{error}</div>
-      {!route && <button className="count" aria-expanded={expanded} aria-controls="local" onClick={() => setExpanded(!expanded)}>
-        <ClosedMark /><h2>この範囲の通行止め</h2><Freshness data={restrictions} />
-        {view && restrictions && <span><b>{current.length}</b>か所</span>}<Next />
-      </button>}
-      <div id="local" hidden={!expanded || (!!route && !routeCount)}>
-        <ul ref={list}>
-          {current.map(row)}
-          {seasonal.length > 0 && <li key="winter" data-key="winter" className="group"><h2>冬期通行止め</h2><span><b>{seasonal.length}</b>か所</span></li>}
-          {seasonal.map(row)}
-        </ul>
-      </div>
-    </aside>
+    <a className="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
+    <div className="console">
+      <header>
+        <h1>北海道の除雪と通行止め</h1><span className="tag">非公式</span>
+        <button className="round theme" aria-label="暗い画面" aria-pressed={dark} title={dark ? "明るい画面にする" : "暗い画面にする"}
+          onClick={() => {
+            document.documentElement.dataset.theme = dark ? "light" : "dark";
+            setDark(!dark);
+            try { localStorage.setItem("snowmap.theme", dark ? "light" : "dark"); } catch { /* 保存は任意 */ }
+          }}>{dark ? <Sun /> : <Moon />}</button>
+      </header>
+      <Search onPlace={place => { setRoute(null); setExpanded(false); map.current?.goTo(place); }}
+        onRoute={next => { setExpanded(false); setRoute(next); }} />
+      <section className="panel" ref={panel} data-expanded={expanded || undefined} aria-label={road ? "通行止めの詳細" : "この範囲の状況"}>
+        <div className="peek" ref={peek}>
+          <button className="handle" aria-label={expanded ? "一覧を閉じる" : "一覧を開く"} aria-expanded={expanded} aria-controls="list" onClick={() => setExpanded(!expanded)} />
+          {error && <p className="alert" role="alert">{error}</p>}
+          {road ? <Detail road={road} fresh={<Freshness sources={[["通行止め", restrictions]]} />} onBack={() => map.current?.back()} /> : <>
+            <div className="head">
+              {route ? <>
+                <RouteSign name={route.key} />
+                <div><h2>{route.key}</h2>{route.name && <small>{route.name}</small>}</div>
+                <button className="round" aria-label="路線の表示をやめる" title="路線の表示をやめる" onClick={() => setRoute(null)}><Close /></button>
+              </> : <><h2>{place ?? "読み込み中"}</h2><span className="tag">非公式</span>{fresh}</>}
+            </div>
+            <div className="tiles">
+              {wide && first ? <button className="tile" onClick={() => open(first)}>{closedTile}<Next /></button>
+                : wide || !(closed.length || outside.length) ? <div className="tile">{closedTile}</div>
+                : <button className="tile" aria-expanded={expanded} aria-controls="list" onClick={() => setExpanded(!expanded)}>{closedTile}<Next /></button>}
+              {target ? <button className="tile" onClick={() => snow === null ? map.current?.goTo({ name: "", kana: "", at: target }) : map.current?.spot(target, snow)}>{snowTile}<Next /></button>
+                : <div className="tile">{snowTile}</div>}
+            </div>
+            <ul className="legend" aria-label="地図の線の見方">
+              <li><i className="swatch" data-snow="0" data-still />除雪中</li>
+              <li><i className="swatch" data-snow="1" />3時間以内</li>
+              <li><i className="swatch" data-snow="2" />3〜9時間</li>
+              <li><i className="swatch" data-snow={route ? "route" : "none"} />情報なし</li>
+              <li><i className="swatch" data-snow="closed" />通行止め</li>
+            </ul>
+            <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>
+            {route && fresh}
+          </>}
+        </div>
+        <div className="body" id="list" ref={body}>
+          {!road && <ul ref={list}>
+            {group(seasonal.length ? "冬期以外の通行止め" : route ? "通行止め" : "この範囲の通行止め", current)}
+            {group("冬期通行止め", seasonal)}
+            {group("近くの通行止め", outside, true)}
+          </ul>}
+          <footer>
+            <p>公開情報をもとに、除雪実績と通行止めを表示する非公式の地図です。除雪は国道と一部の高速道路だけが対象です。</p>
+            <p>除雪 <a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html">北海道開発局<External /></a></p>
+            <p>通行止め <a href="https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/">北海道地区道路情報<External /></a></p>
+            <p>地図 <a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p>
+          </footer>
+        </div>
+      </section>
+    </div>
   </main>;
+}
+
+function Detail({ road, fresh, onBack }: { road: VisibleRoad; fresh: ReactNode; onBack: () => void }) {
+  const [number, name] = split(road.name);
+  return <div className="detail">
+    <div className="bar"><button className="back" onClick={onBack}><Back />戻る</button>{fresh}</div>
+    <div className="head"><RouteSign name={road.name} /><div><h2>{name || number}</h2><small>{[name && number, road.place].filter(Boolean).join("・")}</small></div></div>
+    <p className="state"><ClosedMark />{road.label.slice(road.name.length).trim() || "通行止め"}</p>
+    <dl>
+      <dt>いつまで</dt><dd>{reopening(road.until, true, true)}</dd>
+      {cause(road.reason) && <><dt>理由</dt><dd>{road.reason}</dd></>}
+      {road.from ? <><dt>区間</dt><dd>{!road.to || road.to === road.from ? `${road.from}の一部` : <><span>{road.from}</span><span>〜 {road.to}</span></>}</dd></>
+        : road.place && <><dt>場所</dt><dd>{road.place}</dd></>}
+      {!road.at && <><dt>地図</dt><dd>位置を確認できないため、線では表示していません</dd></>}
+    </dl>
+  </div>;
 }
 
 createRoot(document.getElementById("root")!).render(<App />);

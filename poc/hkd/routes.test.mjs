@@ -9,6 +9,7 @@ test("同じ番号を区別し全角・空白・R表記を受け付ける", () =
   assert.deepEqual(candidates(index, "Ｒ ５"), ["国道5号"]);
   assert.deepEqual(candidates(index, "道道 5 号"), ["道道5号"]);
   assert.deepEqual(candidates(index, "国道50号"), []);
+  assert.deepEqual(candidates({ 道道1号: "小樽定山渓線" }, "定山渓"), ["道道1号"]);
   assert.ok(onRoute("道道５号 江差木古内線", "道道5号"));
   assert.ok(!onRoute("道道50号", "道道5号"));
   assert.ok(!onRoute("国道5号", "道道5号"));
