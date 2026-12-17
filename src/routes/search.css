@@ -1,0 +1,65 @@
+/* 検索欄は外側のパネル自体を入力面として使う。 */
+.road-search { grid-area: search; padding: 6px 12px; }
+.search-field, .selected-road, .road-search > button {
+  display: flex; align-items: center; gap: 12px; min-height: 44px;
+}
+.search-field { padding-left: 6px; }
+.road-search:focus-within { outline: 2px solid var(--muted); outline-offset: -2px; }
+.road-search input { flex: 1; width: 0; background: transparent; color: inherit; border: none; font: inherit; font-size: 16px; outline: none; }
+.road-search input::placeholder { color: var(--muted); }
+.road-search button { min-height: 44px; }
+.road-search > button { width: 100%; padding: 6px; border-top: 1px solid var(--line); font-size: 14px; }
+.road-search > button:hover { background: var(--raised); border-radius: 16px; }
+.road-search > button strong { white-space: nowrap; }
+.road-search .sign { flex: none; }
+.road-search > small:not(:empty) { padding: 6px; }
+.road-title strong { font-size: 18px; white-space: nowrap; }
+.dismiss { display: grid; place-items: center; width: 44px; flex: none; margin-left: auto; border-radius: 50%; background: var(--board); }
+.dismiss:hover { background: var(--raised); }
+.route-summary { display: block; padding: 6px 4px; font-size: 16px; }
+.road-title strong::before {
+  content: ""; display: inline-block; width: 24px; height: 3px; margin-right: 8px;
+  vertical-align: 5px; border-radius: 5px; background: var(--route);
+}
+main[data-route] .legend div { flex-direction: column; text-align: right; }
+.legend span { color: var(--muted); font-size: 13px; line-height: 20px; }
+.legend span small { display: inline; }
+main[data-theme=dark] { --route: #b4b8be; }
+main[data-theme=light] { --route: #686e76; }
+main[data-route] .legend li:last-child::before { background: var(--route); height: 3px; margin-block: 1.5px; }
+/* 一覧の開閉で地図の表示範囲を変えない。 */
+main[data-route] aside {
+  grid-area: map; align-self: start; justify-self: center; z-index: 2;
+  margin-top: 10px; width: min(360px, calc(100% - 24px)); max-height: 45%;
+  box-shadow: 0 4px 20px #0003;
+}
+main[data-route] aside:has(#local[hidden]):has([role=status]:empty) { display: none; }
+main[data-route] #local[hidden] { display: none; }
+main[data-route] #local:not([hidden]) { flex: 0 1 auto; height: auto; }
+.route-summary { display: flex; align-items: center; min-height: 44px; padding-block: 0; }
+.route-summary button { display: flex; gap: 8px; align-items: center; font-weight: 700; color: var(--closed-band); }
+.route-summary button[aria-expanded=true] svg { transform: rotate(180deg); }
+
+@media (max-width: 759.99px) {
+  main:has(.road-search) { grid-template-areas: "top" "search" "map" "legend" "side"; grid-template-rows: auto auto minmax(0,1fr) auto auto; }
+  main:has(.road-search) #local { max-height: max(80px, 100dvh - 490px); }
+  main[data-route] .top { display: none; }
+  main[data-route] { padding-top: max(6px, env(safe-area-inset-top)); }
+  .road-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+}
+@media (min-width: 760px) {
+  main:has(.road-search) { grid-template: "top map" auto "search map" auto "side map" minmax(0,1fr) "side legend" auto / 344px minmax(0,1fr); }
+  main[data-route]:has(.road-search) {
+    grid-template: "top search" auto "map map" minmax(0,1fr) "legend legend" auto / 300px minmax(0,1fr);
+  }
+  main[data-route] .road-search {
+    display: flex; align-items: center; gap: 16px; padding: 8px 16px;
+  }
+  main[data-route] .selected-road { display: contents; }
+  main[data-route] .dismiss { order: 1; }
+  main[data-route] .route-summary { border-left: 1px solid var(--line); padding: 0 0 0 16px; }
+}
+@media (min-width: 760px) and (max-width: 960px) {
+  main[data-route] .top { display: none; }
+  main[data-route] .road-search { grid-column: 1 / -1; }
+}
