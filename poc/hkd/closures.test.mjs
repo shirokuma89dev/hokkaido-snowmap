@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchClosures, prepareClosures, roadNames } from "../../src/hkd/closures.mjs";
+import { matchClosures, prepareClosures, roadNames, unlocated } from "../../src/hkd/closures.mjs";
 
 // 合成データ
 const geometry = { type: "LineString", coordinates: [[141, 43], [142, 43]] };
@@ -35,4 +35,11 @@ test("種別不明でも大型車の区別を保ち、座標なしは除外す�
   });
   assert.equal(data.missing, 1);
   assert.equal(data.features[0].properties.label, "国道 大型車通行止め（種別未確認）");
+});
+
+test("公式一覧の重複と車線規制を除き、地図未照合の通行止めだけを残す", async () => {
+  const entry = (id, icon) => `<td id="tukoKiseiDetail${id}"><img src="${icon}.png"></td><td class="smt_ud2 ">道道1号</td>`;
+  const html = entry("abc","icon_stop_winter").repeat(2) + entry("def","icon_stop") + entry("fff","icon_kisei_shasen");
+  assert.deepEqual(unlocated(html, [{ properties: { id: "def" } }]),
+    [{ id: "abc", name: "道道1号", winter: true }]);
 });

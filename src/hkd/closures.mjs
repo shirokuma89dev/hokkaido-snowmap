@@ -19,15 +19,29 @@ export function matchClosures(features, records, names) {
     const shape = JSON.stringify(JSON.parse(row.geo_json).geometry);
     const winter = row.kisei_naiyo_cd === "01" && row.kisei_naiyo_shosai_cd === "002";
     const name = names.get(row.same_tukokisei_info_id);
-    byShape.set(shape, { winter, name, truck: row.kisei_naiyo_cd === "08" });
+    byShape.set(shape, { id: row.same_tukokisei_info_id, winter, name, truck: row.kisei_naiyo_cd === "08" });
   }
   for (const feature of features) {
     const match = byShape.get(JSON.stringify(feature.geometry));
     const p = feature.properties;
     if (!match || match.truck !== p.truck) continue;
+    p.id = match.id;
     p.kind = match.winter ? "winter" : "regular";
     if (match.name) p.name = match.name;
   }
+}
+
+export function unlocated(html, features) {
+  const mapped = new Set(features.map(f => f.properties.id));
+  const names = roadNames(html);
+  const result = new Map();
+  for (const block of html.split('id="tukoKiseiDetail').slice(1)) {
+    const id = block.split('"')[0];
+    const icon = block.match(/icon_stop(?:_winter|_kouji)?\.png/)?.[0];
+    if (!icon || mapped.has(id) || !names.has(id)) continue;
+    result.set(id, { id, name: names.get(id), winter: icon === "icon_stop_winter.png" });
+  }
+  return [...result.values()];
 }
 
 async function enrich(features, download) {
@@ -37,7 +51,8 @@ async function enrich(features, download) {
   const config = await download(roadInfo + script);
   const path = config.match(/CREATE_JSON_PATH\s*=\s*"\.\/\.\.\/(backup\/\d+\/\w+\/)"/)?.[1];
   if (!path) throw new Error("規制情報の配信先が不明です");
-  const names = roadNames(await download(roadInfo + "pc/pcTukokiseiList_81_1.html"));
+  const html = await download(roadInfo + "pc/pcTukokiseiList_81_1.html");
+  const names = roadNames(html);
   // 公式の一次メッシュ。冬期と確定した区間は通常規制の照会から除く。
   for (const group of ["TokiTuko", "TukoKisei"]) {
     const meshes = new Set(features.filter(f => f.properties.kind === "unknown").map(f => {
@@ -49,6 +64,7 @@ async function enrich(features, download) {
       matchClosures(features, rows, names);
     }
   }
+  return unlocated(html, features);
 }
 
 export async function prepareClosures(download) {
@@ -70,8 +86,9 @@ export async function prepareClosures(download) {
       features.push({ type: "Feature", geometry, properties: { point, name, truck: row.rst_code === 8, kind: "unknown" } });
     }
   }
+  let unmapped;
   try {
-    if (features.length) await enrich(features, download);
+    unmapped = await enrich(features, download);
   } catch (error) {
     console.warn("規制種別の照合を中断しました", error.message);
   }
@@ -79,5 +96,5 @@ export async function prepareClosures(download) {
     p.label = p.name + " " + (p.truck ? "大型車通行止め" : p.kind === "winter" ? "冬期通行止め" : "通行止め");
     if (p.kind === "unknown") p.label += "（種別未確認）";
   }
-  return { features, missing };
+  return { features, missing, unmapped };
 }
