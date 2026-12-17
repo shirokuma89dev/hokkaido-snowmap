@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Meta = { demo: boolean; failed?: boolean; fetchedAt: string | null };
+export type Meta = { demo: boolean; paused?: boolean; failed?: boolean; fetchedAt: string | null };
 
 export function useSnapshot<T extends Meta>(source: string, field: keyof T) {
   const [data, setData] = useState<T | null>();
@@ -50,6 +50,7 @@ export function Freshness({ data }: { data: Meta | null | undefined }) {
   const age = now - time;
   const clock = new Date(time).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" });
   return <small title={`${clock}に取得`}>
+    {data.paused && <b>自動更新停止中　</b>}
     {data.failed && <b>更新できず前回分　</b>}
     {age >= 30 * 60000 ? <b>{elapsed(age)}</b> : elapsed(age)}に取得
   </small>;
