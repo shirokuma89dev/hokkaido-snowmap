@@ -14,9 +14,16 @@ function initialView() {
   return { center: { lng: 141.3544, lat: 43.0618 }, zoom: 10 };
 }
 
-export function localize(style: StyleSpecification) {
+export function localize(style: StyleSpecification, dark = false) {
   for (const layer of style.layers) {
-    if (layer.type === "fill") {
+    if (dark && layer.type === "background") layer.paint = { "background-color": "#151d29" };
+    if (dark && layer.type === "line") {
+      layer.paint = { ...layer.paint, "line-color": layer.id.includes("casing") ? "#1d2838" : "#405069" };
+    }
+    if (dark && layer.type === "fill") {
+      const color = layer.id === "water" ? "#0a1422" : layer.id === "building" ? "#283546" : "#1e2a38";
+      layer.paint = { "fill-color": color };
+    } else if (layer.type === "fill") {
       if (layer.id === "water") layer.paint = { "fill-color": "#cee3ed" };
       else if (layer.id === "building") layer.paint = { "fill-color": "#e0e3e5" };
       else if (/^(landuse|landcover|park)/.test(layer.id)) {
@@ -25,6 +32,7 @@ export function localize(style: StyleSpecification) {
     }
     if (layer.type !== "symbol" || !layer.layout) continue;
     if (layer.id.startsWith("poi_r")) layer.layout.visibility = "none";
+    if (dark) layer.paint = { ...layer.paint, "text-color": "#c3d0e3", "text-halo-color": "#121b28" };
     const field = layer.layout["text-field"];
     if (field && JSON.stringify(field).includes('"name:latin"')) {
       layer.layout["text-field"] = ["coalesce", ["get", "name:ja"], ["get", "name"], ["get", "name:latin"]];
@@ -34,13 +42,16 @@ export function localize(style: StyleSpecification) {
 }
 
 export function createMap(container: HTMLElement, features: Segment[], closures: Closure[], onError: () => void) {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const colors = getComputedStyle(container);
+  const snow = [0, 1, 2, 3].map(i => colors.getPropertyValue("--snow" + i).trim());
   const map = new Map({ container, ...initialView(), minZoom: 4, maxZoom: 18 });
   map.on("error", onError);
   map.addControl(new NavigationControl());
   map.addControl(new GeolocateControl({}));
   map.setStyle("https://tiles.openfreemap.org/styles/liberty", {
     localIdeographFontFamily: '"Hiragino Sans", "Noto Sans JP", sans-serif',
-    transformStyle: (_, style) => localize(style),
+    transformStyle: (_, style) => localize(style, dark),
   });
 
   const popup = new Popup();
@@ -59,10 +70,10 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     const before = map.getStyle().layers.find(layer => layer.type === "symbol" && layer.layout?.["text-field"])?.id;
     const line = { type: "line", source: "snow", layout: { "line-cap": "round", "line-join": "round" } } as const;
     map.addLayer({ ...line, id: "casing", paint: {
-      "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7, 15, 13],
+      "line-color": dark ? "#101b29" : "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7, 15, 13],
     } }, before);
     map.addLayer({ ...line, id: "segments", paint: {
-      "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 9],
+      "line-color": ["match", ["get", "colorClass"], 0, snow[0], 1, snow[1], 2, snow[2], snow[3]], "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 15, 9],
     } }, before);
     map.addLayer({
       id: "times", type: "symbol", source: "snow", minzoom: 10,
@@ -77,7 +88,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     showClosures(map, closures, winter);
     map.on("click", event => {
       const { x, y } = event.point;
-      const [hit] = map.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ["closed", "segments"] });
+      const [hit] = map.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ["stopSigns", "closed", "segments"] });
       if (hit) popup.setLngLat(event.lngLat).setText(hit.properties.label).addTo(map);
     });
   });
@@ -85,9 +96,10 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     const { lng, lat } = map.getCenter();
     try { localStorage.setItem(viewKey, JSON.stringify([lng, lat, map.getZoom()])); } catch { /* 保存は任意 */ }
   });
-  function setWinter(value: boolean) {
+  function setWinter(value: boolean, refresh: () => void) {
     winter = value;
     popup.remove();
+    map.once("idle", refresh);
     if (map.getLayer("closed")) showClosures(map, closures, winter);
   }
 

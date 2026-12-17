@@ -6,7 +6,6 @@ import { statuses, type Segment } from "./hkd/parse";
 import { createMap } from "./map";
 import { Freshness, useSnapshot, type Meta } from "./snapshot";
 import { CityList } from "./sapporo/CityList";
-
 import type { Closure } from "./closures";
 
 type Restrictions = Meta & { features: Closure[]; missing: number };
@@ -17,6 +16,7 @@ function App() {
   const map = useRef<ReturnType<typeof createMap> | null>(null);
   const roads = useSnapshot<Roads>("hkd", "features");
   const restrictions = useSnapshot<Restrictions>("closures", "features");
+  const [winter, setWinter] = useState(false);
   const [nearby, setNearby] = useState<Closure[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [active, setActive] = useState(statuses.map(() => true));
@@ -42,20 +42,25 @@ function App() {
     <footer>
       <div className="heading">
         <strong>{roads?.all === false ? "石狩・空知" : "国道等"}の除雪実績</strong>
-        {roads && roads.features.length > 0 && <button onClick={() => map.current?.overview()}>全体表示</button>}
-        <CityList />
+        {roads && roads.features.length > 0 && <button onClick={() => map.current?.overview()}>全体を表示</button>}
       </div>
       <div role="status">{error}</div>
-      <div className="regulations">
+      {roads && <div className="filters" role="group" aria-label="除雪実績の表示切替">
+        {statuses.map(({ label }, index) =>
+          <button key={label} aria-label={label}
+            aria-pressed={active[index]} onClick={() => toggle(index)}>
+            <i />{index ? label : "作業中"}
+          </button>)}
+      </div>}
+      <div className="actions">
         <button onClick={() => {
           setNearby(map.current?.nearby() ?? []);
           dialog.current?.showModal();
-        }}>周辺の通行止め</button>
-        {restrictions && <label><input type="checkbox" onChange={event =>
-          map.current?.setWinter(event.target.checked)} />冬期通行止めも表示</label>}
-        {restrictions === null && <b>規制情報を取得できません</b>}
-        {restrictions?.failed && <b>規制情報の更新失敗</b>}
+        }}><i className="stop" />周辺の通行止め</button>
+        <CityList />
       </div>
+      {restrictions === null && <b>規制情報を取得できません</b>}
+      {restrictions?.failed && <b>規制情報の更新失敗</b>}
       <dialog ref={dialog} aria-labelledby="closure-title">
         <header>
           <strong id="closure-title">表示範囲の通行止め</strong>
@@ -63,6 +68,14 @@ function App() {
         </header>
         <section>
           <Freshness data={restrictions} />
+          {restrictions && <label className="winter">
+            冬期通行止めも表示
+            <input type="checkbox" checked={winter} onChange={event => {
+              const value = event.target.checked;
+              setWinter(value);
+              map.current?.setWinter(value, () => setNearby(map.current?.nearby() ?? []));
+            }} />
+          </label>}
           <p>冬期は公式区分に従います。工事など長期の規制も含まれます。</p>
           {restrictions && restrictions.missing > 0 && <p>位置などの不足で地図に表示できない規制があります。</p>}
           {restrictions && !nearby.length && <p>この範囲に表示中の規制線はありません。</p>}
@@ -75,22 +88,15 @@ function App() {
           <a href="https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/">最新の規制を北海道地区道路情報で確認</a>
         </section>
       </dialog>
-      {roads && <div className="filters" role="group" aria-label="除雪実績の表示切替">
-        {statuses.map(({ label, color }, index) =>
-          <button key={label} aria-label={label}
-            aria-pressed={active[index]} onClick={() => toggle(index)}>
-            <i style={{ background: color }} />{index ? label : "作業中"}
-          </button>)}
-      </div>}
       <div className="meta">
-        <a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html">北海道開発局</a>
         <span><Freshness data={roads} /></span>
+        <details>
+          <summary>非公式・出典</summary>
+          <a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html">北海道開発局</a>
+          <p>北海道開発局、道路情報提供システム、札幌市の情報を独自に加工しています。国道等の公式更新時刻は不明です。作業中は提供時点の直近15分に作業があった区間です。</p>
+          <p>線のない道路は未除雪とは限りません。実績は現在の路面状態や通行の安全を保証しません。</p>
+        </details>
       </div>
-      <details>
-        <summary>非公式・作業区分と出典について</summary>
-        <p>北海道開発局、道路情報提供システム、札幌市の情報を独自に加工しています。国道等の公式更新時刻は不明です。作業中は提供時点の直近15分に作業があった区間です。</p>
-        <p>線のない道路は未除雪とは限りません。実績は現在の路面状態や通行の安全を保証しません。</p>
-      </details>
     </footer>
   </>;
 }
