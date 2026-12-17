@@ -37,7 +37,7 @@ main[data-route] aside:has(#local[hidden]):has([role=status]:empty) { display: n
 main[data-route] #local[hidden] { display: none; }
 main[data-route] #local:not([hidden]) { flex: 0 1 auto; height: auto; }
 .route-summary { display: flex; align-items: center; min-height: 44px; padding-block: 0; }
-.route-summary button { display: flex; gap: 8px; align-items: center; font-weight: 700; color: var(--closed-band); }
+.route-summary button { display: flex; gap: 8px; align-items: center; font-weight: 700; color: var(--closed-outline); }
 .route-summary button[aria-expanded=true] svg { transform: rotate(180deg); }
 
 @media (max-width: 759.99px) {

@@ -31,7 +31,7 @@ function smoothLine(line: Position[], zoom: number): Position[] {
   return points;
 }
 
-// 公式の通行止めは1か所が何本にも分かれている。端が一致する線をつなぎ、帯の切れ目をなくす。
+// 公式の通行止めは1か所が何本にも分かれている。端が一致する線をつなぎ、つなぎ目の角も丸める。
 function joinLines(lines: Position[][]): Position[][] {
   const joined: Position[][] = [];
   for (const line of lines) {

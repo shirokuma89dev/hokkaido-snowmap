@@ -7,7 +7,7 @@ main {
   --snow1: #7fe6ff;
   --snow2: #4d7fd6;
   --road-bed: #242e36; --no-data: #6c7b8a;
-  --closed-line: #2b0d12; --closed-band: #ff4d57;
+  --closed-line: #2b0d12; --closed-outline: #ff4d57;
 }
 main[data-theme=light] {
   color-scheme: light;
@@ -17,5 +17,5 @@ main[data-theme=light] {
   --snow1: #0084ff;
   --snow2: #2f5fb3;
   --road-bed: #e0e9ec; --no-data: #8a96a1;
-  --closed-line: #4a161d; --closed-band: #f01f33;
+  --closed-line: #4a161d; --closed-outline: #f01f33;
 }

@@ -1,6 +1,5 @@
 import type { Feature, LineString, MultiLineString } from "geojson";
 import type { Map, ExpressionSpecification } from "maplibre-gl";
-import { bandLayout } from "./hkd/strokes.ts";
 
 // 公式一覧と照合できなかった規制には、場所・理由・解除予定がない。until の null は解除予定の日付なし。
 export type Details = { place?: string; from?: string; to?: string; reason?: string; until?: string | null };
@@ -44,10 +43,10 @@ export function addClosures(map: Map, features: Closure[], before?: string) {
   const width = (scale: number): ExpressionSpecification =>
     ["interpolate", ["linear"], ["zoom"], 5, 1.6 * scale, 9, 3.2 * scale, 14, 6.5 * scale];
   const layout = { "line-cap": "round", "line-join": "round" } as const;
-  // 暗い線は地色に沈みやすいため、帯は除雪の線より濃くする。
-  map.addLayer({ id: "closedGlow", type: "line", source: "closures", layout: bandLayout,
-    paint: { "line-color": color("--closed-band"), "line-width": width(2.8), "line-opacity": 0.65 } }, before);
-  map.addLayer({ id: "closedLine", type: "line", source: "closures", layout, paint: { "line-color": color("--closed-line"), "line-width": width(1.1) } }, before);
+  // 端も丸く回り込ませ、始点と終点が分かるようにする。
+  for (const [id, name, scale] of [["closedOutline", "--closed-outline", 2], ["closedLine", "--closed-line", 1.1]] as const) {
+    map.addLayer({ id, type: "line", source: "closures", layout, paint: { "line-color": color(name), "line-width": width(scale) } }, before);
+  }
   map.addLayer({ id: "closedText", type: "symbol", source: "closures", minzoom: 10,
     layout: {
       "symbol-placement": "line", "text-field": ["get", "label"],
