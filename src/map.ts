@@ -16,9 +16,9 @@ function initialView() {
 
 export function localize(style: StyleSpecification, dark = false) {
   for (const layer of style.layers) {
-    if (!dark && layer.type === "background") layer.paint = { "background-color": "#f6f7f9" };
+    if (!dark && layer.type === "background") layer.paint = { "background-color": "#f3f6f9" };
     if (!dark && layer.type === "line" && /^(road|bridge|tunnel)/.test(layer.id)) {
-      layer.paint = { ...layer.paint, "line-color": layer.id.includes("casing") ? "#c9cfd7" : "#fff" };
+      layer.paint = { ...layer.paint, "line-color": layer.id.includes("casing") ? "#bac8d5" : "#fff" };
     }
     if (dark && layer.type === "background") layer.paint = { "background-color": "#151d29" };
     if (dark && layer.type === "line") {
@@ -28,7 +28,7 @@ export function localize(style: StyleSpecification, dark = false) {
       const color = layer.id === "water" ? "#0a1422" : layer.id === "building" ? "#283546" : "#1e2a38";
       layer.paint = { "fill-color": color };
     } else if (layer.type === "fill") {
-      if (layer.id === "water") layer.paint = { "fill-color": "#dce9f1" };
+      if (layer.id === "water") layer.paint = { "fill-color": "#d5e4ef" };
       else if (layer.id === "building") layer.paint = { "fill-color": "#e0e3e5" };
       else if (/^(landuse|landcover|park)/.test(layer.id)) {
         layer.paint = { ...layer.paint, "fill-opacity": 0.28 };
@@ -36,6 +36,7 @@ export function localize(style: StyleSpecification, dark = false) {
     }
     if (layer.type !== "symbol" || !layer.layout) continue;
     if (layer.id.startsWith("label_city")) {
+      layer.paint = { ...layer.paint, "text-color": "#1c3148", "text-halo-color": "#fff", "text-halo-width": 2 };
       layer.layout["text-variable-anchor"] = ["bottom", "right", "left", "top"];
       layer.layout["text-radial-offset"] = 0.45;
       delete layer.layout["text-offset"];
@@ -97,7 +98,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     showClosures(map, closures, winter);
     map.on("click", event => {
       const { x, y } = event.point;
-      const [hit] = map.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ["stopSigns", "closed", "segments"] });
+      const [hit] = map.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ["closedEdge", "closed", "segments"] });
       if (hit) popup.setLngLat(event.lngLat).setText(hit.properties.label).addTo(map);
     });
   });
@@ -133,7 +134,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
       }
     }
     const padding = container.clientWidth >= 760
-      ? { left: 360, top: 40, right: 64, bottom: 40 } : 32;
+      ? { left: 396, top: 40, right: 64, bottom: 40 } : 32;
     if (!bounds.isEmpty()) map.fitBounds(bounds, { padding, maxZoom: 13 });
   }
   return { overview, setWinter, nearby, focus, setVisible, remove: () => map.remove() };

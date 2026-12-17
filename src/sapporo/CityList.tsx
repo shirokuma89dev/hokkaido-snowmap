@@ -10,7 +10,12 @@ export function CityList() {
   const city = useSnapshot<City>("sapporo", "districts");
   const dialog = useRef<HTMLDialogElement>(null);
   return <>
-    <button onClick={() => dialog.current?.showModal()}>札幌市の出動情報</button>
+    <button onClick={() => dialog.current?.showModal()}>
+      <svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 18V8l6-5 6 5v10H2Zm4 0v-6h4v6m4 0h8V6h-5l-4-4-2 2m6 6h2m-2 4h2" />
+      </svg>
+      札幌市の出動情報
+    </button>
     <dialog ref={dialog} aria-labelledby="city-title">
       <header>
         <strong id="city-title">札幌市の生活道路</strong>

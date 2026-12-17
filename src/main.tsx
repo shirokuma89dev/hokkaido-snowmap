@@ -41,7 +41,7 @@ function App() {
     <div ref={container} id="map" />
     <aside aria-label="地図の表示設定">
       <div className="heading">
-        <strong>{roads?.all === false ? "石狩・空知" : "北海道"}の除雪実績</strong>
+        <h1>{roads?.all === false ? "石狩・空知" : "北海道"}の除雪実績</h1>
         {roads && roads.features.length > 0 && <button onClick={() => map.current?.overview()}>全域を見る</button>}
       </div>
       <div role="status">{error}</div>
@@ -50,14 +50,14 @@ function App() {
         {statuses.map(({ label }, index) =>
           <button key={label} aria-label={label}
             aria-pressed={active[index]} onClick={() => toggle(index)}>
-            <i />{index ? label : "作業中"}<span aria-hidden="true" />
+            <i />{index ? label : "作業中"}<span className="switch" aria-hidden="true" />
           </button>)}
       </div>}
       <div className="actions">
         <button onClick={() => {
           setNearby(map.current?.nearby() ?? []);
           dialog.current?.showModal();
-        }}><i className="stop" />通行止め<span className="hint">{winter ? "冬期を含む" : "冬期を除く"}</span></button>
+        }}><i className="closure-line" />通行止め<span className="hint">{winter ? "冬期を含む" : "冬期を除く"}</span></button>
         <CityList />
       </div>
       {restrictions === null && <b>規制情報を取得できません</b>}
