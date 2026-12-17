@@ -1,6 +1,7 @@
 import { Map, NavigationControl, GeolocateControl, Popup, LngLatBounds } from "maplibre-gl";
 import type { FilterSpecification, StyleSpecification } from "maplibre-gl";
-import { statuses, type Segment } from "./hkd/parse";
+import { showClosures, type Closure } from "./closures";
+import { type Segment } from "./hkd/parse";
 
 const viewKey = "snowmap.view";
 function initialView() {
@@ -32,7 +33,7 @@ export function localize(style: StyleSpecification) {
   return style;
 }
 
-export function createMap(container: HTMLElement, features: Segment[], onCounts: (counts: number[]) => void, onError: () => void) {
+export function createMap(container: HTMLElement, features: Segment[], closures: Closure[], onError: () => void) {
   const map = new Map({ container, ...initialView(), minZoom: 4, maxZoom: 18 });
   map.on("error", onError);
   map.addControl(new NavigationControl());
@@ -52,12 +53,11 @@ export function createMap(container: HTMLElement, features: Segment[], onCounts:
     for (const id of layers) if (map.getLayer(id)) map.setFilter(id, filter);
   }
 
+  let winter = false;
   map.once("load", () => {
     map.addSource("snow", { type: "geojson", generateId: true, data: { type: "FeatureCollection", features } });
     const before = map.getStyle().layers.find(layer => layer.type === "symbol" && layer.layout?.["text-field"])?.id;
     const line = { type: "line", source: "snow", layout: { "line-cap": "round", "line-join": "round" } } as const;
-    // 非表示の区分も集計し、タイル境界で分割された線は同じ ID で数える。
-    map.addLayer({ ...line, id: "viewport", paint: { "line-opacity": 0 } }, before);
     map.addLayer({ ...line, id: "casing", paint: {
       "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7, 15, 13],
     } }, before);
@@ -74,15 +74,10 @@ export function createMap(container: HTMLElement, features: Segment[], onCounts:
       paint: { "text-color": "#142a40", "text-halo-color": "#fff", "text-halo-width": 2 },
     });
     if (filter) for (const id of layers) map.setFilter(id, filter);
-    map.on("idle", () => {
-      const counts = statuses.map(() => 0);
-      const ids = new Set(map.queryRenderedFeatures({ layers: ["viewport"] }).map(f => f.id));
-      for (const id of ids) counts[features[Number(id)].properties.colorClass]++;
-      onCounts(counts);
-    });
+    showClosures(map, closures, winter);
     map.on("click", event => {
       const { x, y } = event.point;
-      const [hit] = map.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ["segments"] });
+      const [hit] = map.queryRenderedFeatures([[x - 8, y - 8], [x + 8, y + 8]], { layers: ["closed", "segments"] });
       if (hit) popup.setLngLat(event.lngLat).setText(hit.properties.label).addTo(map);
     });
   });
@@ -90,6 +85,24 @@ export function createMap(container: HTMLElement, features: Segment[], onCounts:
     const { lng, lat } = map.getCenter();
     try { localStorage.setItem(viewKey, JSON.stringify([lng, lat, map.getZoom()])); } catch { /* 保存は任意 */ }
   });
+  function setWinter(value: boolean) {
+    winter = value;
+    popup.remove();
+    if (map.getLayer("closed")) showClosures(map, closures, winter);
+  }
+
+  function nearby() {
+    if (!map.getLayer("closed")) return [];
+    const ids = new Set(map.queryRenderedFeatures({ layers: ["closed"] }).map(f => f.id));
+    return Array.from(ids, id => closures[Number(id)]);
+  }
+
+  function focus(closure: Closure) {
+    const { point, label } = closure.properties;
+    map.easeTo({ center: point, zoom: 12 });
+    popup.setLngLat(point).setText(label).addTo(map);
+  }
+
   function overview() {
     const bounds = new LngLatBounds();
     for (const { geometry } of features) {
@@ -100,5 +113,5 @@ export function createMap(container: HTMLElement, features: Segment[], onCounts:
     }
     if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 40, maxZoom: 13 });
   }
-  return { overview, setVisible, remove: () => map.remove() };
+  return { overview, setWinter, nearby, focus, setVisible, remove: () => map.remove() };
 }

@@ -11,8 +11,6 @@ button { font: inherit; min-height: 44px; border: 0; background: transparent; fo
 .filters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .filters button { color: inherit; background: #f1f5f8; border-radius: 9px; padding: 7px 0 4px; font-size: 12px; }
 .filters i { display: block; height: 5px; margin: 0 18% 4px; border-radius: 4px; }
-.filters strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
-.filters small { font-size: 11px; margin-left: 2px; }
 .filters [aria-pressed=false] { background: white; color: #546475; text-decoration: line-through; outline: 1px dashed #8795a3; }
 .filters [aria-pressed=false] i { filter: grayscale(1); }
 .meta, details { font-size: 12px; color: #4a6276; margin-top: 6px; }
@@ -28,3 +26,7 @@ article { padding: 12px 0; border-top: 1px solid #dce4eb; }
   .heading button { padding: 0 2px; font-size: 13px; }
   .filters { gap: 4px; }
 }
+.regulations { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.regulations button::before { content: ""; display: inline-block; width: 21px; border-top: 4px dashed #bd1333; margin: 0 6px 3px 0; }
+.regulations label { display: flex; align-items: center; gap: 4px; font-size: 13px; min-height: 44px; }
+.regulations input { width: 17px; height: 17px; }
