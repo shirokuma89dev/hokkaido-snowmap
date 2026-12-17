@@ -28,7 +28,7 @@ function parseLine(line: string) {
   return points;
 }
 
-function parseGeometry(wkt: string): LineString | MultiLineString {
+export function parseGeometry(wkt: string): LineString | MultiLineString {
   const single = /^LINESTRING\s*\(([^()]+)\)$/.exec(wkt);
   if (single) return { type: "LineString", coordinates: parseLine(single[1]) };
 

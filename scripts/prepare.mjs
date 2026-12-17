@@ -1,10 +1,11 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { prepareClosures } from "../src/hkd/closures.mjs";
 import { parseSegments } from "../src/hkd/parse.ts";
 import { parseDispatch } from "../src/sapporo/parse.mjs";
 
 const [input, directory] = process.argv.slice(2);
 const demo = input === "--demo";
-const live = input === "--fetch";
+const live = input === "--fetch" || input === "--closures";
 const all = live || input === "--all";
 const singleFile = demo ? "poc/pages/demo/data.json" : input;
 if (!input || (input === "--all" && !directory)) {
@@ -59,5 +60,7 @@ async function save(source, prepare) {
   await rename(path + ".tmp", path);
 }
 
-if (input !== "--city") await save("hkd", prepareRoads);
-if (demo || live || input === "--city") await save("sapporo", prepareCity);
+if (input !== "--city" && input !== "--closures") await save("hkd", prepareRoads);
+if (demo || input === "--fetch" || input === "--city") await save("sapporo", prepareCity);
+if (live) await save("closures", () => prepareClosures(download));
+if (demo) await save("closures", () => ({ features: [], missing: 0 }));
