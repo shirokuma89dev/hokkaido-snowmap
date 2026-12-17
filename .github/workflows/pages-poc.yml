@@ -1,5 +1,11 @@
 name: Pages PoC (synthetic data)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      publish_demo:
+        description: 合成データ版を GitHub Pages に公開する
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -20,3 +26,17 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist/app
+
+  deploy:
+    if: inputs.publish_demo && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
