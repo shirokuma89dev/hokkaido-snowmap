@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       live:
-        description: 提供元にActionsからの取得方法を確認後、一度だけ実データを取得
+        description: 提供元に取得方法を確認後、一度だけ実データを取得
         type: boolean
         default: false
   push:
@@ -43,7 +43,16 @@ jobs:
       - if: inputs.live != true && vars.AUTO_UPDATE != 'true'
         run: node scripts/snapshot.mjs --paused
       - if: inputs.live == true || vars.AUTO_UPDATE == 'true'
-        run: npm run data -- --public
+        env:
+          SOURCE: ${{ vars.FETCH_SOURCE }}
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+        run: |
+          case "$SOURCE" in
+            gas) node scripts/prepare.mjs --gas ;;
+            direct) node scripts/prepare.mjs --public ;;
+            *) echo "FETCH_SOURCE 未設定" >&2; exit 1 ;;
+          esac
       - run: npm run build
       - uses: actions/upload-pages-artifact@v4
         with:
