@@ -44,7 +44,9 @@ const useWide = () => useSyncExternalStore(
 function App() {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<ReturnType<typeof createMap> | null>(null);
-  const roads = useSnapshot<Roads>("hkd", "features");
+  const snapshot = useSnapshot<Roads>("hkd", "features");
+  // 更新停止中の作業実績を現在の「除雪中」として描画しない。
+  const roads = useMemo(() => snapshot?.paused ? { ...snapshot, features: [] } : snapshot, [snapshot]);
   const restrictions = useSnapshot<Restrictions>("closures", "features");
   const wide = useWide();
   const [view, setView] = useState<View | null>(null);
@@ -201,8 +203,8 @@ function App() {
   </>;
   const snowTile = <>
     <span className="name"><i className="swatch" data-snow={snow ?? (route ? "route" : "none")} />{!elsewhere && snow != null && snow > 0 ? "除雪からの経過" : "除雪（国道など）"}</span>
-    <span className="value">{roads === undefined || (roads && !view) ? "…" : !roads ? "確認できません" : !covered ? "対象外" : snow === null ? "情報なし" : elsewhere ? town : snowText[snow]}</span>
-    <small>{!roads ? "" : !covered ? "道道の情報はなし" : snow === null ? target ? `最寄りは${town}周辺` : "未除雪とは限りません" : elsewhere ? `付近で${snow ? "除雪後" : ""}${snowText[snow]}` : home || route ? `${town}の一部の区間` : `${town}など`}</small>
+    <span className="value">{roads === undefined || (roads && !view) ? "…" : !roads ? "確認できません" : !covered ? "対象外" : roads.paused ? "更新停止中" : snow === null ? "情報なし" : elsewhere ? town : snowText[snow]}</span>
+    <small>{!roads || roads.paused ? "" : !covered ? "道道の情報はなし" : snow === null ? target ? `最寄りは${town}周辺` : "未除雪とは限りません" : elsewhere ? `付近で${snow ? "除雪後" : ""}${snowText[snow]}` : home || route ? `${town}の一部の区間` : `${town}など`}</small>
   </>;
 
   const fresh = <Freshness sources={[["除雪", roads], ["通行止め", restrictions]]} />;

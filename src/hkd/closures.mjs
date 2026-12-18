@@ -70,7 +70,7 @@ export function unlocated(html, features) {
   return [...result.values()];
 }
 
-async function enrich(features, download) {
+async function roadInfoSource(download) {
   const page = await download(roadInfo + "pc/pcTukokisei_81_1.html");
   const script = page.match(/src="\.\.\/(backup\/\d+\/\w+\/\w+\.js)"/)?.[1];
   if (!script) throw new Error("規制情報の配信先が不明です");
@@ -78,6 +78,11 @@ async function enrich(features, download) {
   const path = config.match(/CREATE_JSON_PATH\s*=\s*"\.\/\.\.\/(backup\/\d+\/\w+\/)"/)?.[1];
   if (!path) throw new Error("規制情報の配信先が不明です");
   const html = await download(roadInfo + "pc/pcTukokiseiList_81_1.html");
+  return { html, path: roadInfo + path };
+}
+
+async function enrich(features, download) {
+  const { html, path } = await roadInfoSource(download);
   const roads = roadDetails(html);
   // 公式の一次メッシュ。冬期と確定した区間は通常規制の照会から除く。
   for (const group of ["TokiTuko", "TukoKisei"]) {
@@ -86,7 +91,7 @@ async function enrich(features, download) {
       return Math.floor(lat * 1.5) * 100 + Math.floor(lon) - 100;
     }));
     for (const mesh of meshes) {
-      const rows = JSON.parse(await download(roadInfo + path + group + "/" + mesh + ".json"));
+      const rows = JSON.parse(await download(path + group + "/" + mesh + ".json"));
       matchClosures(features, rows, roads);
     }
   }
@@ -123,4 +128,58 @@ export async function prepareClosures(download) {
     if (p.kind === "unknown") p.label += "（種別未確認）";
   }
   return { features, missing, unmapped };
+}
+
+// 旧データからは照会するメッシュだけを選ぶ。掲載の有無、位置、区分は毎回公式一覧と照合する。
+export async function liveClosures(previous, download) {
+  const { html, path } = await roadInfoSource(download);
+  const roads = unlocated(html, []);
+  if (!roads.length || !html.includes('id="tukoKiseiGroup"') || !html.trimEnd().endsWith("</div>")) {
+    throw new Error("北海道の規制一覧を確認できません");
+  }
+  const pending = new Map(roads.map(road => [road.id, road]));
+  const features = [];
+  const unmapped = [];
+  function add(id, geometry, point, truck) {
+    const road = pending.get(id);
+    const valid = p => Array.isArray(p) && p[0] >= 139 && p[0] <= 149 && p[1] >= 41 && p[1] <= 46 && p.every(Number.isFinite);
+    if (!road || !valid(point)) throw new Error("規制位置が不正です");
+    pending.delete(id);
+    if (geometry.type === "Point") {
+      unmapped.push(road);
+      return;
+    }
+    const lines = geometry.type === "MultiLineString" ? geometry.coordinates : [geometry.coordinates];
+    if (!["MultiLineString", "LineString"].includes(geometry.type) || !lines.length ||
+        !lines.every(line => line.length >= 2 && line.every(valid))) throw new Error("規制線が不正です");
+    const kind = road.winter ? "winter" : "regular";
+    const label = road.name + " " + (truck ? "大型車通行止め" : road.winter ? "冬期通行止め" : "通行止め");
+    features.push({ type: "Feature", geometry, properties: { ...road, kind, label, truck, point } });
+  }
+  for (const winter of [true, false]) {
+    const meshes = new Set();
+    for (const { properties: p } of previous) {
+      if (pending.get(p.id)?.winter !== winter) continue;
+      const [lon, lat] = p.point;
+      meshes.add(Math.floor(lat * 1.5) * 100 + Math.floor(lon) - 100);
+    }
+    for (const mesh of meshes) {
+      const rows = JSON.parse(await download(path + (winter ? "TokiTuko/" : "TukoKisei/") + mesh + ".json"));
+      for (const row of rows) {
+        const id = row.same_tukokisei_info_id;
+        if (pending.get(id)?.winter !== winter || row.kisei_jishi_jyokyo !== "1" || !["01", "08"].includes(row.kisei_naiyo_cd)) continue;
+        add(id, JSON.parse(row.geo_json).geometry, row.iconData.point.map(Number), row.kisei_naiyo_cd === "08");
+      }
+    }
+  }
+  // 新規区間は一覧の詳細リンクから取得。点しかない場合は道路の形を推測しない。
+  if (pending.size > 40) throw new Error("詳細照会が多すぎるため中断しました");
+  for (const id of pending.keys()) {
+    const detail = await download(roadInfo + "pc/pcTukokiseiDetail_" + id + ".html");
+    const data = detail.match(/id="mapData_([a-f0-9]+)" value='([^']+)'/);
+    if (data?.[1] !== id) throw new Error("規制詳細のIDが一致しません");
+    const { geoJson, marker } = JSON.parse(data[2]);
+    add(id, JSON.parse(geoJson).geometry, marker.point.map(Number), false);
+  }
+  return { features, unmapped, missing: unmapped.length };
 }

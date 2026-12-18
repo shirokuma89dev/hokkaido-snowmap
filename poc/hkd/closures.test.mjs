@@ -73,3 +73,21 @@ test("規制の市町村、理由、解除予定を取り出し、未定と欄�
   assert.equal(roads.get("b").until, null);
   assert.deepEqual(roads.get("c"), { name: "道道2号" });
 });
+
+test("公式一覧にある新規の通行止めだけを詳細から取得し、点を線に変換しない（合成）", async () => {
+  const { liveClosures } = await import("../../src/hkd/closures.mjs");
+  const item = id => '<td id="tukoKiseiDetail' + id + '"><img src="icon_stop.png"><td class="smt_ud2 ">国道5号</td>';
+  async function download(url) {
+    assert.ok(url.startsWith("https://www.road-info-prvs.mlit.go.jp/roadinfo/"));
+    if (url.endsWith(".js")) return 'CREATE_JSON_PATH = "./../backup/123/abc/"';
+    if (url.includes("List")) return '<div id="tukoKiseiGroup">' + item("aa") + item("bb") + "</div>";
+    if (!url.includes("Detail")) return 'src="../backup/123/abc/file.js"';
+    const id = url.includes("_aa.") ? "aa" : "bb";
+    const geoJson = JSON.stringify({ geometry: id === "aa" ? geometry : { type: "Point", coordinates: [141, 43] } });
+    return `<input id="mapData_${id}" value='${JSON.stringify({ geoJson, marker: { point: [141, 43] } })}'>`;
+  }
+  const result = await liveClosures([{ properties: { id: "ff" } }], download);
+  assert.deepEqual(result.features.map(f => f.properties.id), ["aa"]);
+  assert.deepEqual(result.unmapped.map(f => f.id), ["bb"]);
+  await assert.rejects(liveClosures([], url => url.includes("List") ? "" : download(url)), /規制一覧/);
+});
