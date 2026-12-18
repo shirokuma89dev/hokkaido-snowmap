@@ -9,7 +9,7 @@ import { closuresInView, type Closure, type VisibleRoad, type View } from "./clo
 import { useGlide } from "./glide";
 import { type Segment } from "./hkd/parse";
 import { latest } from "./hkd/status";
-import { Back, ClosedMark, External, Next, Moon, Pin, RouteSign, Star, StarOff, Sun } from "./icons";
+import { Back, ClosedMark, External, Next, Moon, Pin, RouteSign, Share, Star, StarOff, Sun } from "./icons";
 import { createMap } from "./map";
 import { distance, nearestPlace } from "./places/places";
 import { onRoute, routeSnow, type Route } from "./routes/search";
@@ -129,6 +129,34 @@ function App() {
     } catch { setError(`${name}を読み込めませんでした。もう一度押してください。`); }
     setOpening("");
   }
+  // 共有するのは市町村名か路線名だけ。地図の座標を入れると、拡大して見ていた自宅の場所まで伝わってしまう。
+  const [sharing, setSharing] = useState<"" | "menu" | "copied">("");
+  const link = new URL(location.pathname, location.origin);
+  if (route) link.searchParams.set("route", route.key); else if (home) link.searchParams.set("place", home);
+  const shareText = `${route ? route.key : place ?? "北海道"}の除雪と通行止め｜Hokkaido Snowmapで確認`;
+  // 標準の共有画面がない環境（多くのPC）では、Xへの投稿とリンクのコピーを出す。
+  const canShare = "share" in navigator;
+  async function share() {
+    if (!canShare) return setSharing(sharing ? "" : "menu");
+    // url を別に渡すと、共有先によってはリンクが文より先に入る。文の後ろにリンクを続けた1つの文章で渡す。
+    try { await navigator.share({ text: `${shareText}\n${link.href}` }); } catch { /* 閉じただけ */ }
+  }
+  const shareButton = <div className="share">
+    <button className="round" aria-label="共有する" title="共有する" aria-expanded={canShare ? undefined : !!sharing} onClick={share}><Share /></button>
+    {sharing && <div className="menu">
+      <a href={`https://x.com/intent/post?${new URLSearchParams({ text: shareText, url: link.href })}`} target="_blank" rel="noopener" onClick={() => setSharing("")}>Xに投稿する</a>
+      <button onClick={() => navigator.clipboard.writeText(link.href).then(() => setSharing("copied"), () => setSharing(""))}>
+        {sharing === "copied" ? "コピーしました" : "リンクをコピーする"}</button>
+    </div>}
+  </div>;
+  useEffect(() => setSharing(""), [link.href]);
+  // 共有されたリンクで開いたときは、その市町村か路線を1回だけ開く。開いたらアドレスから外し、再読み込みで戻されないようにする。
+  const [linked] = useState(() => { const query = new URLSearchParams(location.search); return query.get("place") ?? query.get("route"); });
+  useEffect(() => {
+    if (!linked || !map.current) return;
+    history.replaceState(null, "", location.pathname);
+    void openFavorite(linked);
+  }, [linked, roads, restrictions]);
   // 検索欄のすぐ下に並べる。今見ている所は押せなくする。
   const shortcuts = !starred.length ? <p className="hint"><span>よく見る所は</span><Star on={false} /><span>で登録できます</span></p>
     : <ul className="shortcuts" aria-label="お気に入り">{starred.map(name =>
@@ -183,7 +211,7 @@ function App() {
     <a className="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
     <div className="console">
       <header>
-        <h1>北海道の除雪と通行止め</h1><span className="tag">非公式</span>
+        <h1><span className="brand">Hokkaido Snowmap</span><small>北海道の除雪と通行止め</small></h1><span className="tag">非公式</span>
         <button className="round theme" aria-label="暗い画面" aria-pressed={dark} title={dark ? "明るい画面にする" : "暗い画面にする"}
           onClick={() => {
             document.documentElement.dataset.theme = dark ? "light" : "dark";
@@ -204,8 +232,8 @@ function App() {
               {route ? <>
                 <RouteSign name={route.key} />
                 <div><h2>{route.key}</h2>{route.name && <small>{route.name}</small>}</div>
-                {star}
-              </> : <><h2>{place ?? "読み込み中"}</h2><span className="tag">非公式</span>{star}</>}
+                {star}{shareButton}
+              </> : <><h2>{place ?? "読み込み中"}</h2><span className="tag">非公式</span>{star}{view && shareButton}</>}
             </div>
             <div className="tiles">
               {wide && first ? <button className="tile" onClick={() => open(first)}>{closedTile}<Next /></button>
@@ -232,6 +260,7 @@ function App() {
             {group("近くの通行止め", outside, true)}
           </ul>}
           <footer>
+            <strong className="name">北海道の除雪と通行止め</strong>
             <p>公開情報をもとに、除雪実績と通行止めを表示する非公式の地図です。除雪は国道と一部の高速道路だけが対象です。</p>
             <p>除雪 <a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html">北海道開発局<External /></a></p>
             <p>通行止め <a href="https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/">北海道地区道路情報<External /></a></p>
