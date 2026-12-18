@@ -1,3 +1,4 @@
+import { fetchGas } from "./gas.mjs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { prepareClosures } from "../src/hkd/closures.mjs";
 import { parseSegments, parseUpdatedAt } from "../src/hkd/parse.ts";
@@ -5,7 +6,8 @@ import { parseDispatch } from "../src/sapporo/parse.mjs";
 
 const [input, directory] = process.argv.slice(2);
 const demo = input === "--demo";
-const publish = input === "--public";
+const gas = input === "--gas" ? await fetchGas(process.env) : null;
+const publish = input === "--public" || Boolean(gas);
 const live = publish || input === "--fetch" || input === "--closures";
 const all = live || input === "--all";
 const singleFile = demo ? "poc/pages/demo/data.json" : input;
@@ -14,6 +16,11 @@ if (!input || (input === "--all" && !directory)) {
 }
 
 async function download(url) {
+  if (gas && new URL(url).hostname === "info-road.hdb.hkd.mlit.go.jp") {
+    const body = gas.files[url];
+    if (typeof body !== "string") throw new Error("GAS の取得データが不足しています");
+    return body;
+  }
   const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "error" });
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
   const body = await response.text();
@@ -55,7 +62,7 @@ async function save(source, prepare) {
   const path = `public/data/${source}.json`;
   let data;
   try {
-    data = { ...await prepare(), demo, fetchedAt: live ? new Date().toISOString() : null };
+    data = { ...await prepare(), demo, fetchedAt: live ? gas?.fetchedAt ?? new Date().toISOString() : null };
   } catch (error) {
     if (!live || publish) throw error;
     console.error(source, error);
