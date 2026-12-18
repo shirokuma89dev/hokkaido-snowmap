@@ -34,7 +34,7 @@ const cause = (reason?: string) => reason && reason !== "その他" ? reason : "
 const split = (name: string) => [name.split(/\s/)[0], name.split(/\s+/).slice(1).join(" ")];
 
 const everywhere = { west: -180, east: 180, south: -90, north: 90 };
-const snowText = ["除雪中", "3時間以内", "3〜9時間前", "3〜9時間前"];
+const snowText = ["除雪中", "3時間以内", "3〜9時間", "3〜9時間"];
 const title = (road: VisibleRoad) => split(road.name)[1] || road.place || road.name;
 
 const wideQuery = matchMedia("(min-width: 760px)");
@@ -147,9 +147,9 @@ function App() {
       : current.length === 0 ? "すべて冬期通行止め" : seasonal.length ? `うち冬期 ${seasonal.length}か所` : `${title(current[0])}${current.length > 1 ? " ほか" : ""}`)}</small>
   </>;
   const snowTile = <>
-    <span className="name"><i className="swatch" data-snow={snow ?? (route ? "route" : "none")} />除雪（国道など）</span>
+    <span className="name"><i className="swatch" data-snow={snow ?? (route ? "route" : "none")} />{!elsewhere && snow != null && snow > 0 ? "除雪からの経過" : "除雪（国道など）"}</span>
     <span className="value">{roads === undefined || (roads && !view) ? "…" : !roads ? "確認できません" : !covered ? "対象外" : snow === null ? "情報なし" : elsewhere ? town : snowText[snow]}</span>
-    <small>{!roads ? "" : !covered ? "道道の情報はなし" : snow === null ? target ? `最寄りは${town}周辺` : "未除雪とは限りません" : elsewhere ? `付近で${snowText[snow]}${snow ? "に除雪" : ""}` : home || route ? `${town}の一部の区間` : `${town}など`}</small>
+    <small>{!roads ? "" : !covered ? "道道の情報はなし" : snow === null ? target ? `最寄りは${town}周辺` : "未除雪とは限りません" : elsewhere ? `付近で${snow ? "除雪後" : ""}${snowText[snow]}` : home || route ? `${town}の一部の区間` : `${town}など`}</small>
   </>;
 
   const fresh = <Freshness sources={[["除雪", roads], ["通行止め", restrictions]]} />;
@@ -189,8 +189,8 @@ function App() {
             </div>
             <ul className="legend" aria-label="地図の線の見方">
               <li><i className="swatch" data-snow="0" data-still />除雪中</li>
-              <li><i className="swatch" data-snow="1" />3時間以内</li>
-              <li><i className="swatch" data-snow="2" />3〜9時間</li>
+              <li><i className="swatch" data-snow="1" /><span>除雪後<br />{snowText[1]}</span></li>
+              <li><i className="swatch" data-snow="2" /><span>除雪後<br />{snowText[2]}</span></li>
               <li><i className="swatch" data-snow={route ? "route" : "none"} />情報なし</li>
               <li><i className="swatch" data-snow="closed" />通行止め</li>
             </ul>
