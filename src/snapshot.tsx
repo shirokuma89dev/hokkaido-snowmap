@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-export type Meta = { demo: boolean; paused?: boolean; failed?: boolean; fetchedAt: string | null };
+// updatedAt は提供元が示す更新日時（除雪のみ）。fetchedAt はこちらの取得時刻で、同じ回の判定と予備の表示に使う。
+export type Meta = { demo: boolean; paused?: boolean; failed?: boolean; fetchedAt: string | null; updatedAt?: string | null };
 
 // 電波が一瞬切れただけで情報が消えないよう、1回だけやり直す。
 export async function getJson(path: string, signal: AbortSignal) {
@@ -62,15 +63,21 @@ export function Freshness({ sources }: { sources: [string, Meta | null | undefin
   const lines = sources.map(([name, data]) => {
     const time = Date.parse(data?.fetchedAt ?? "");
     const known = Number.isFinite(time);
+    // 公式の更新日時があればそれだけを出す。ないときは取得時刻で代える。
+    const official = Date.parse(data?.updatedAt ?? "");
+    const shown = Number.isFinite(official) ? official : time;
     const text = data === undefined ? "読み込み中" : !data ? "読み込めませんでした" : data.demo ? "デモ（合成データ）"
       : !known ? data.failed ? "更新できませんでした" : "取得時刻不明"
-      : `${stamp(time, now)}取得・${data.failed ? "更新できず" : data.paused ? "自動更新停止中" : elapsed(now - time)}`;
-    const clock = known ? new Date(time).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" }) : "";
-    return { paused: data?.paused, name, text, clock, time: known && !data?.failed && !data?.demo ? time : NaN, old: !data ? data === null : data.demo || !!data.failed || !!data.paused || (known && now - time >= 30 * 60000) };
+      : `${stamp(shown, now)}${shown === official ? "更新" : "取得"}・${data.failed ? "更新できず" : data.paused ? "自動更新停止中" : elapsed(now - shown)}`;
+    const clock = known ? new Date(shown).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" }) : "";
+    return { paused: data?.paused, name, text, clock, official: shown === official, time: known && !data?.failed && !data?.demo ? time : NaN,
+      old: !data ? data === null : data.demo || !!data.failed || !!data.paused || (known && now - shown >= 30 * 60000) };
   });
   // 数秒違いで取得したものは、分をまたいでも同じ回として扱う。古いほうの時刻を出す。
   lines.sort((a, b) => a.time - b.time);
   const same = lines.every(({ text, time, paused }) => paused === lines[0].paused && (text === lines[0].text || Math.abs(time - lines[0].time) < 2 * 60000));
-  return <small className="fresh">{(same ? lines.slice(0, 1) : lines).map(({ name, text, clock, old }) =>
-    <span key={name} data-old={old || undefined} title={clock && `${clock}に取得`}>{same ? "" : `${name} `}{text}</span>)}</small>;
+  // 同じ回の取得なら、公式の更新日時を代表にする。
+  if (same) lines.sort((a, b) => Number(b.official) - Number(a.official));
+  return <small className="fresh">{(same ? lines.slice(0, 1) : lines).map(({ name, text, clock, old, official }) =>
+    <span key={name} data-old={old || undefined} title={clock && `${clock}${official ? "に更新" : "に取得"}`}>{same ? "" : `${name} `}{text}</span>)}</small>;
 }

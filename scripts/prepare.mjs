@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { prepareClosures } from "../src/hkd/closures.mjs";
-import { parseSegments } from "../src/hkd/parse.ts";
+import { parseSegments, parseUpdatedAt } from "../src/hkd/parse.ts";
 import { parseDispatch } from "../src/sapporo/parse.mjs";
 
 const [input, directory] = process.argv.slice(2);
@@ -17,7 +17,7 @@ async function download(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "error" });
   if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
   const body = await response.text();
-  if (url.endsWith(".json") && body.trimStart().startsWith("<")) {
+  if (/Request Rejected/i.test(body) || (url.endsWith(".json") && body.trimStart().startsWith("<"))) {
     // エラーページの本文は公開ログへ出さず、提供元への照会に必要な番号だけ残す。
     const support = body.match(/support ID is:\s*(\d+)/i)?.[1];
     const reason = /Request Rejected/i.test(body) ? "取得拒否" : "HTML応答";
@@ -35,7 +35,12 @@ async function prepareRoads() {
       : await readFile(all ? `${directory}/${file}` : singleFile, "utf8");
     for (const feature of parseSegments(JSON.parse(text))) features.push(feature);
   }
-  return { all, features };
+  // 公式の更新日時はページにだけ書かれている。読めなくても実績は使うが、拒否されたら後続の取得を止める。
+  const updatedAt = live ? await download("https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/view_01.html").then(parseUpdatedAt, error => {
+    if (String(error.message).startsWith("取得拒否")) throw error;
+    return null;
+  }) : null;
+  return { all, features, updatedAt };
 }
 
 async function prepareCity() {

@@ -52,3 +52,11 @@ export function parseSegments(rows: unknown): Segment[] {
     };
   });
 }
+
+// 公式地図のページ見出しにある「更新日時：2026/12/19 | 00:10」。JSON には更新日時がない。秒とタイムゾーンは書かれていないため日本時間の0秒とする。
+export function parseUpdatedAt(html: string): string | null {
+  const [, year, month, day, hour, minute] = html.match(/更新日時：\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*\|\s*(\d{1,2}):(\d{2})/) ?? [];
+  if (!year) return null;
+  const time = Date.parse(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}T${hour.padStart(2, "0")}:${minute}:00+09:00`);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
