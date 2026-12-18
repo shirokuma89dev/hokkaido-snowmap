@@ -37,6 +37,15 @@ export function Search({ onPlace, onRoute }: { onPlace: (place: Place) => void; 
     return () => controller.abort();
   }, [attempt]);
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!open) return;
+    // iOSでは候補のclickより先に、移動先のないblurが起きることがある。
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !field.current?.form?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOutside, true);
+    return () => document.removeEventListener("pointerdown", closeOutside, true);
+  }, [open]);
 
   const typed = input.trim() !== "";
   const names = typed
@@ -72,7 +81,7 @@ export function Search({ onPlace, onRoute }: { onPlace: (place: Place) => void; 
     event.preventDefault();
     if (typed && names.length) void select(names[0]);
   }} onFocus={() => { setOpen(true); if (!index && error) setAttempt(attempt + 1); }} onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }} onKeyDown={event => {
     if (event.key !== "Escape") return;
     setInput("");
@@ -82,13 +91,13 @@ export function Search({ onPlace, onRoute }: { onPlace: (place: Place) => void; 
     <label className="field">
       <Glass />
       <input ref={field} aria-label="市町村名か、国道・道道の番号" placeholder="市町村名・路線番号" enterKeyHint="search" autoComplete="off"
+        onClick={() => setOpen(true)}
         value={input} onChange={event => { request.current?.abort(); setLoading(""); setInput(event.target.value); if (index) setError(""); setOpen(true); }} />
       {input && <button type="button" className="round" aria-label="入力を消す" onClick={() => { setInput(""); field.current?.focus(); }}><Close /></button>}
     </label>
     {open && (names.length > 0 || message) && <div className="results">
       {!typed && <h2>最近見た所</h2>}
-      {/* Safari ではボタンを押しても焦点が移らず、先に閉じてしまう。 */}
-      <ul onPointerDown={event => event.preventDefault()}>{names.map(name => <li key={name}>
+      <ul>{names.map(name => <li key={name}>
         <button type="button" aria-busy={loading === name} onClick={() => select(name)}>
           {index?.[name] === undefined ? <Pin /> : <RouteSign name={name} />}
           <strong>{name}</strong>{index?.[name] && <small>{index[name]}</small>}
