@@ -7,7 +7,7 @@
   --snow1: #7fe6ff;
   --snow2: #4d7fd6;
   --road-bed: #161f28; --no-data: #66788a; --route: #b4c0cc;
-  --closed-line: #2b0d12; --closed-outline: #ff4d57;
+  --closed-line: #2b0d12; --closed-outline: rgba(255, 128, 136, 0.6);
 }
 :root[data-theme=light] {
   color-scheme: light;
@@ -17,5 +17,5 @@
   --snow1: #0084ff;
   --snow2: #4a6db0;
   --road-bed: #e6edf0; --no-data: #8a96a1; --route: #5d6873;
-  --closed-line: #4a161d; --closed-outline: #f01f33;
+  --closed-line: #4a161d; --closed-outline: rgba(245, 90, 104, 0.55);
 }
