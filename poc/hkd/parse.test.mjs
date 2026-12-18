@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSegments } from "../../src/hkd/parse.ts";
+import { parseSegments, parseUpdatedAt } from "../../src/hkd/parse.ts";
 
 // 合成データ
 const row = { colorClass: 3, gis_multiline: "LINESTRING(141 43,141.1 43.1)" };
@@ -33,4 +33,12 @@ test("合成データの全区分を描画用の属性に変換する", () => {
     ["除雪作業中（直近15分）", "3時間以内", "3〜6時間", "6〜9時間"]);
   for (const feature of features) assert.match(feature.properties.color, /^#[0-9a-f]{6}$/i);
   assert.throws(() => parseSegments([{ ...row, gis_multiline: [row.gis_multiline] }]));
+});
+
+test("公式地図のページから更新日時を日本時間として読む", () => {
+  // 2026-12-19 に取得したページの該当行
+  assert.equal(parseUpdatedAt('<p id="sysUpdateTime">更新日時：2026/12/19 | 00:10</p>'), "2026-12-18T15:10:00.000Z");
+  // 合成データ
+  assert.equal(parseUpdatedAt("<p>更新日時：</p>"), null);
+  assert.equal(parseUpdatedAt("<html>Request Rejected</html>"), null);
 });
