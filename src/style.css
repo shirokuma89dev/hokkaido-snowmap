@@ -40,11 +40,11 @@ header { position: absolute; z-index: 2; top: max(var(--pad), env(safe-area-inse
 header :is(h1, .tag) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .theme { width: 48px; height: 48px; border-radius: var(--inner); background: var(--paper); }
 
-.search { position: absolute; z-index: 3; top: max(var(--pad), env(safe-area-inset-top)); left: var(--pad); right: calc(var(--pad) * 2 + 48px - 4px); border-radius: var(--inner); background: var(--paper); }
-.field { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 2px 0 14px; border-radius: var(--inner); cursor: text; }
+.search { position: absolute; z-index: 3; top: max(var(--pad), env(safe-area-inset-top)); left: var(--pad); right: calc(var(--pad) * 2 + 48px - 4px); }
+.field { background: var(--paper); display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 2px 0 14px; border-radius: var(--inner); cursor: text; }
 .field:focus-within { box-shadow: inset 0 0 0 2px var(--muted); }
 /* 16px 未満だと、iPhone で入力欄を押したときに画面が拡大される。 */
-.field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 16px; text-overflow: ellipsis; }
+.field input { flex: 1; min-width: 0; height: 100%; padding: 2px 0 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 16px; text-overflow: ellipsis; }
 .field input::placeholder { color: var(--muted); opacity: 1; }
 .results { position: absolute; top: calc(100% + 8px); left: 0; right: calc(-48px - var(--pad) + 4px); max-height: min(60dvh, 420px); overflow: auto; padding: 4px; border-radius: var(--inner); background: var(--board); animation: rise var(--move); }
 .results h2 { padding: 8px 12px 4px; font-size: 13px; line-height: 20px; color: var(--muted); }
@@ -71,22 +71,40 @@ header :is(h1, .tag) { position: absolute; width: 1px; height: 1px; overflow: hi
 .alert { margin-bottom: 8px; padding: 10px 14px; border-radius: var(--inner); background: var(--board); font-size: 13px; line-height: 20px; }
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px 10px; }
-.panel .peek > .head:not(:has(.sign)) { flex-wrap: wrap; row-gap: 0; }
+/* 路線と地名で見出しの高さを変えない。変わるとパネルの高さにつられて地図がずれる。 */
+.peek > .head { min-height: 48px; }
 .head > div { flex: 1; min-width: 0; }
 .head h2 { animation: none; }
 .head .round { margin: -8px -4px -8px 0; background: var(--board); }
+.head .star { margin-left: auto; }
+.head .star.full { display: flex; align-items: center; gap: 4px; flex: none; height: 36px; padding: 2px 12px 0 8px; border-radius: 18px; background: var(--board); font-size: 13px; color: var(--muted); white-space: nowrap; }
+.head .star.full .icon { margin-top: -2px; }
+/* お気に入り。1列に並べ、入りきらなければ横に送る。 */
+.shortcuts { touch-action: pan-x; display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
+.shortcuts button { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 8px; border-radius: 18px; background: var(--paper); font-size: 14px; white-space: nowrap; }
+.shortcuts button[aria-current] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.shortcuts .sign { width: 26px; height: 24px; }
+.shortcuts span { padding-top: 2px; }
+.shortcuts .pin { color: var(--muted); }
+.hint { display: flex; align-items: center; gap: 2px; width: fit-content; margin-top: 8px; padding: 8px 12px; border-radius: 18px; background: var(--paper); font-size: 13px; line-height: 20px; color: var(--muted); }
+.hint .icon { width: 16px; height: 16px; }
+.hint span { padding-top: 2px; }
+.head .star + .round { margin-left: -4px; }
 
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tile > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile .name, .tile > svg { overflow: visible; }
 .tile { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 10px 14px; border-radius: var(--inner); background: var(--board); }
+/* 押せない枠は面を塗らず、縁だけにする。押せる枠（面あり・矢印あり）と見分けられるように。 */
+div.tile { background: none; box-shadow: inset 0 0 0 1.5px var(--board); }
 .tile .name { margin-bottom: 2px; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; }
 .tile .value { height: 36px; font-size: 20px; line-height: 36px; font-weight: 600; white-space: nowrap; }
 .tile .value:has(b) { font-size: 15px; }
 .tile b { margin-right: 3px; font: 600 28px/1 "IBM Plex Sans Condensed", sans-serif; }
 .tile .next { position: absolute; top: 12px; right: 12px; }
-.tile[aria-expanded] .next { transform: rotate(-90deg); transition: transform var(--move); }
-.tile[aria-expanded=true] .next { transform: rotate(90deg); }
+/* 一覧は件数の下に開くので、閉じているときは下向き、開いているときは上向きにする。 */
+.tile[aria-expanded] .next { transform: rotate(90deg); transition: transform var(--move); }
+.tile[aria-expanded=true] .next { transform: rotate(-90deg); }
 
 /* 線の見本。地図と同じ太さの比と色で見せる。 */
 .swatch { --tone: var(--no-data); position: relative; display: block; width: 20px; height: 12px; }
@@ -113,10 +131,11 @@ header :is(h1, .tag) { position: absolute; width: 1px; height: 1px; overflow: hi
 }
 .legend li { display: flex; align-items: center; gap: 8px; }
 .legend .swatch { flex: none; width: 24px; }
-.legend .swatch:is([data-snow="0"], [data-snow="1"])::before { inset: 4px 0; box-shadow: none; }
+/* 地図と同じく、3時間以内は太く帯を付け、3時間を過ぎたら細くする。 */
+.legend .swatch:is([data-snow="0"], [data-snow="1"])::before { inset: 3px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 35%, transparent); }
+.legend .swatch[data-snow="2"]::before { inset: 5px 0; }
 .note { margin: 0 4px; padding-top: 8px; border-top: 1px solid var(--line); text-wrap: pretty; }
 .fresh { display: flex; flex-wrap: wrap; gap: 0 12px; white-space: nowrap; }
-.head .fresh { flex-direction: column; margin-left: auto; text-align: right; }
 .peek > .fresh { padding: 0 4px; }
 .fresh [data-old] { color: var(--ink); font-weight: 600; }
 
@@ -135,7 +154,9 @@ footer p:first-child { margin-bottom: 4px; color: var(--ink); text-wrap: pretty;
 .detail { animation: rise var(--move); padding: 0 4px 4px; }
 .detail .head { padding: 4px 0 12px; }
 .bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.back { display: flex; align-items: center; gap: 4px; height: 36px; margin-left: -4px; padding: 0 14px 0 8px; border-radius: 18px; background: var(--board); }
+/* 数値ではなく見た目の余白をそろえる。矢印の図の中の空きを引き、和文が上に寄るぶん文字だけ下げる。 */
+.back span { padding-top: 2px; }
+.back { display: flex; align-items: center; gap: 0; height: 36px; margin-left: -4px; padding: 0 13px 0 6px; border-radius: 18px; background: var(--board); }
 .state { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }
 dt { color: var(--muted); font-size: 13px; }
@@ -163,7 +184,7 @@ dd span { display: block; }
 /* 押せるものは、触れると明るくなり、押すと少し沈む。 */
 @media (hover: hover) {
   :is(.row, #map .maplibregl-ctrl-group button):hover { background-color: var(--board); }
-  :is(button.tile, .back, .results button, .round:not(.theme)):hover { background-color: var(--raised); }
+  :is(button.tile, .back, .shortcuts button, .results button, .round:not(.theme)):hover { background-color: var(--raised); }
 }
 :is(button.tile, .row, .back, .round, .results button) { transition: transform 160ms, background-color 160ms; }
 :is(button.tile, .row, .back, .round, .results button):active { transform: scale(.97); }
@@ -192,7 +213,9 @@ dd span { display: block; }
   .head .tag { display: none; }
   .theme { width: 44px; height: 44px; margin-left: auto; background: none; }
   .theme:hover { background: var(--board); }
-  .search { position: relative; inset: auto; margin: 0 var(--pad) 20px; background: var(--board); }
+  .search { position: relative; inset: auto; margin: 0 var(--pad) 20px; }
+  .search .field, .search .shortcuts button { background: var(--board); }
+  .search .hint { padding: 0 4px; background: none; }
   .results { right: 0; background: var(--raised); }
   .results button:hover { background-color: var(--line); }
   main:has(.results) #map { opacity: 1; }

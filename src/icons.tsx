@@ -12,6 +12,10 @@ export const Search = line(<><circle cx="8.8" cy="8.8" r="5.3" /><path d="m13 13
 export const Pin = line(<><path d="M10 17.5c3.2-3.4 5.2-5.9 5.2-8.5a5.2 5.2 0 0 0-10.4 0c0 2.6 2 5.1 5.2 8.5Z" /><circle cx="10" cy="9" r="1.7" /></>, "icon pin");
 export const External = line(<path d="M8 5H4.5v10.5H15V12M11.5 4.5h4v4M15 5l-6 6" />, "icon external");
 export const Sun = line(<><circle cx="10" cy="10" r="3.4" /><path d="M10 2.6v1.6M10 15.8v1.6M2.6 10h1.6M15.8 10h1.6M4.8 4.8l1.1 1.1M14.1 14.1l1.1 1.1M15.2 4.8l-1.1 1.1M5.9 14.1l-1.1 1.1" /></>);
+export const Star = ({ on }: { on: boolean }) => <svg className="icon" viewBox="0 0 20 20" fill={on ? "currentColor" : "none"} stroke="currentColor"
+  strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="m10 2.9 2.2 4.5 4.9.7-3.6 3.5.9 4.9L10 14.2l-4.4 2.3.9-4.9-3.6-3.5 4.9-.7Z" /></svg>;
+// お気に入りが満杯のときの印。星に斜線を引く。
+export const StarOff = line(<><path d="m10 2.9 2.2 4.5 4.9.7-3.6 3.5.9 4.9L10 14.2l-4.4 2.3.9-4.9-3.6-3.5 4.9-.7Z" /><path d="m3 3 14 14" /></>);
 export const Moon = line(<path d="M16.5 11.8A7 7 0 0 1 8.2 3.5a7 7 0 1 0 8.3 8.3Z" />);
 
 // 地図の通行止めの印と同じ形。
