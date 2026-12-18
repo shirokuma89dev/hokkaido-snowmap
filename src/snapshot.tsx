@@ -33,7 +33,7 @@ export function useSnapshot<T extends Meta>(source: string, field: keyof T) {
       }
     }
     void refresh();
-    const timer = setInterval(refresh, 15 * 60_000);
+    const timer = setInterval(refresh, 10 * 60_000);
     return () => { clearInterval(timer); controller.abort(); };
   }, [source, field]);
   return data;

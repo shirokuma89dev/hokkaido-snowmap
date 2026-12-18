@@ -36,11 +36,11 @@ jobs:
       - run: node --test scripts/check-runtime.mjs
       - run: node scripts/route-archive.mjs
       - run: test -s public/data/routes/index.json
-      - if: inputs.live != true && vars.AUTO_UPDATE != 'true'
+      - if: vars.FETCH_SOURCE == 'roadinfo' || (inputs.live != true && vars.AUTO_UPDATE != 'true')
         run: gh release download current-data --pattern snapshot.json.gz
         env:
           GH_TOKEN: ${{ github.token }}
-      - if: inputs.live != true && vars.AUTO_UPDATE != 'true'
+      - if: vars.FETCH_SOURCE == 'roadinfo' || (inputs.live != true && vars.AUTO_UPDATE != 'true')
         run: node scripts/snapshot.mjs --paused
       - if: inputs.live == true || vars.AUTO_UPDATE == 'true'
         env:
@@ -49,6 +49,7 @@ jobs:
           GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
         run: |
           case "$SOURCE" in
+            roadinfo) node scripts/roadinfo.mjs ;;
             gas) node scripts/prepare.mjs --gas ;;
             direct) node scripts/prepare.mjs --public ;;
             *) echo "FETCH_SOURCE 未設定" >&2; exit 1 ;;
