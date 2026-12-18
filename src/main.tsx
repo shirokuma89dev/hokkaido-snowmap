@@ -189,9 +189,9 @@ function App() {
             </div>
             <ul className="legend" aria-label="地図の線の見方">
               <li><i className="swatch" data-snow="0" data-still />除雪中</li>
-              <li><i className="swatch" data-snow="1" /><span>除雪後<br />{snowText[1]}</span></li>
-              <li><i className="swatch" data-snow="2" /><span>除雪後<br />{snowText[2]}</span></li>
-              <li><i className="swatch" data-snow={route ? "route" : "none"} />情報なし</li>
+              <li><i className="swatch" data-snow="1" />除雪後{snowText[1]}</li>
+              <li><i className="swatch" data-snow="2" />除雪後{snowText[2]}</li>
+              <li><i className="swatch" data-snow={route ? "route" : "none"} />{route ? "選択路線" : "除雪情報なし"}</li>
               <li><i className="swatch" data-snow="closed" />通行止め</li>
             </ul>
             <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>

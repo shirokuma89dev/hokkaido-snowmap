@@ -101,10 +101,20 @@ header :is(h1, .tag) { position: absolute; width: 1px; height: 1px; overflow: hi
 .swatch[data-snow="0"]:not([data-still])::before { animation: blink 1000ms ease-in-out infinite alternate; }
 @keyframes blink { to { background: var(--snow0-soft); box-shadow: 0 0 0 3px transparent; } }
 
-.legend { display: flex; justify-content: space-between; gap: 4px; padding: 12px 4px 4px; }
-.legend li { display: grid; grid-template-rows: auto 1fr; align-items: center; text-align: center; gap: 4px; font-size: 13px; line-height: 20px; white-space: nowrap; }
-.legend .swatch { width: auto; min-width: 100%; }
-.note { padding: 0 4px; color: var(--ink); text-wrap: pretty; word-break: auto-phrase; }
+.legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  gap: 4px 8px;
+  padding: 12px 4px 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.legend li { display: flex; align-items: center; gap: 8px; }
+.legend .swatch { flex: none; width: 24px; }
+.legend .swatch:is([data-snow="0"], [data-snow="1"])::before { inset: 4px 0; box-shadow: none; }
+.note { margin: 0 4px; padding-top: 8px; border-top: 1px solid var(--line); text-wrap: pretty; }
 .fresh { display: flex; flex-wrap: wrap; gap: 0 12px; white-space: nowrap; }
 .head .fresh { flex-direction: column; margin-left: auto; text-align: right; }
 .peek > .fresh { padding: 0 4px; }
@@ -159,7 +169,7 @@ dd span { display: block; }
 :is(button.tile, .row, .back, .round, .results button):active { transform: scale(.97); }
 
 @media (max-width: 359.99px) {
-  .legend li { font-size: 11px; }
+  .legend .swatch { width: 20px; }
   .tile { padding-inline: 12px; }
   }
 /* 面が狭いときは、矢印と重ならないよう線の見本を省く。 */
