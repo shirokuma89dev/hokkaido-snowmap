@@ -62,3 +62,22 @@ test("公開取得を拒否されたら後続の取得を行わず、照会番�
     return true;
   });
 });
+
+test("10分以内のpushでは公開中の規制情報と時刻をそのまま使う（合成）", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "roadinfo-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const { mkdir } = await import("node:fs/promises");
+  await mkdir(join(cwd, "public/data"), { recursive: true });
+  const file = join(cwd, "public/data/closures.json");
+  await writeFile(file, "{}");
+  const script = new URL("../../scripts/roadinfo.mjs", import.meta.url);
+  const data = { demo: false, fetchedAt: new Date().toISOString(), features: [], unmapped: [] };
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    globalThis.fetch = async url => {
+      if (!url.startsWith("https://hokkaido-snowmap.shirokuma89.dev/")) throw new Error("unexpected request");
+      return Response.json(${JSON.stringify(data)});
+    };
+    await import("${script}");
+  `], { cwd, env: { ...process.env, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "push" } });
+  assert.deepEqual(JSON.parse(await readFile(file)), data);
+});
