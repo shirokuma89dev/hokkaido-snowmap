@@ -1,11 +1,6 @@
 # hokkaido-snowmap
 
-北海道開発局の除雪実績と札幌市の生活道路の新雪除雪出動情報を確認する非公式の地図です。React、TypeScript、MapLibre GL JS と OpenFreeMap を使用しています。
-
-- 地図下の作業区分で線とラベルの表示を切り替えます。
-- 「周辺の通行止め」で表示範囲の規制線を確認できます。冬期通行止めは初期状態で非表示です。種別未確認の規制は残します。
-- 初回は札幌圏を表示します。以降はこのブラウザに保存した中心位置と縮尺を復元します。全体表示で取得した区間を見渡せます。
-- 札幌市の出動情報は地区単位です。道路ごとの作業完了や通行の安全は判断できません。
+[北海道の除雪と通行止め](https://hokkaido-snowmap.shirokuma89.dev/) は、北海道の道路情報を確認できる非公式の地図です。市町村や路線番号で検索できます。React、TypeScript、MapLibre GL JS と OpenFreeMap を使用しています。
 
 ## ローカル起動
 
@@ -31,10 +26,12 @@ python3 -m http.server 18766 --bind 127.0.0.1 --directory dist/app
 
 成果物は `dist/app/` です。生成時点のデータを含むので、実データ版を公開しないでください。
 
-GitHub Pages の配信元を GitHub Actions にした場合、手動の Pages PoC は合成データでテストとビルドを行います。main で公開を明示的に選択した場合のみデプロイします。実データの定期取得・再配信は両提供元の条件を確認するまで無効です。
-
 ## 公開版
 
-[北海道の除雪と通行止め](https://shirokuma89dev.github.io/hokkaido-snowmap/) は非公式の地図です。北海道開発局の除雪実績と北海道地区道路情報の通行止めを加工して表示します。現在は配信元が GitHub Actions の取得を拒否しているため、自動更新を停止しています。公式情報をご確認ください。取得時刻は各提供元の更新時刻とは異なります。
+GitHub Actions の Snowmap Pages は毎時7、17、27、37、47、57分に起動する設定です。起動や配信に遅れが生じる場合があります。失敗した回は公開せず、前回の配信内容を維持します。
+
+- `AUTO_UPDATE=true` と `FETCH_SOURCE=roadinfo` で[北海道地区道路情報](https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/)から通行止めを更新します。規制一覧と一次メッシュ、規制詳細を照合し、線形がある区間のみ表示します。取得時刻は公式の更新時刻とは異なります。
+- 除雪実績はクラウドからの取得を停止しています。停止中は古い作業区間を非表示にし、[北海道開発局の公式地図](https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html)を案内します。
+- `current-data` リリースの `snapshot.json.gz` は参照用の保存データです。Actionsでは前回の公開データを参照し、メッシュを選択します。10分以内の push では再取得しません。
 
 路線データは © OpenStreetMap contributors、[ODbL 1.0](https://www.openstreetmap.org/copyright) に基づき提供します。[路線目録](https://shirokuma89dev.github.io/hokkaido-snowmap/data/routes/index.json) の各キーに .json を付けた同じディレクトリのファイルが各路線の座標列です。
