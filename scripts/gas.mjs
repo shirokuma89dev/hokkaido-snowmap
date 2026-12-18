@@ -13,7 +13,11 @@ export async function fetchGas({ GAS_URL: url, GAS_TOKEN: token }, request = fet
   }
   const response = await request(location, { redirect: "error", signal });
   if (!response.ok) throw new Error("GAS 応答エラー");
-  const { gzip, fetchedAt, error } = await response.json();
+  const { gzip, fetchedAt, error, status } = await response.json();
+  if (error === "source" && Number.isInteger(status)) {
+    const reason = status === 200 ? "配列形式のJSONではありません" : "HTTPエラー";
+    throw new Error(`GAS 取得失敗: source HTTP ${status} ${reason}`);
+  }
   if (error || !gzip) throw new Error("GAS 取得失敗: " + error);
   const age = Date.now() - Date.parse(fetchedAt);
   if (!(age >= -60000 && age < 900000)) throw new Error("GAS 取得時刻が不正です");

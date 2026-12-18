@@ -53,7 +53,7 @@ test("合成データで認証、13ファイルの圧縮転送、連続取得の
 
 test("HTTP 200 の拒否ページでも後続の取得と次回の通信を止める", async () => {
   const gas = fixture("<html>Request Rejected</html>");
-  await assert.rejects(fetchGas(env, gas.request), /source/);
+  await assert.rejects(fetchGas(env, gas.request), /source HTTP 200/);
   await assert.rejects(fetchGas(env, gas.request), /disabled/);
   assert.equal(gas.calls(), 1);
 });
