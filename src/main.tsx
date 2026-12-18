@@ -241,17 +241,23 @@ function App() {
               {wide && first ? <button className="tile" onClick={() => open(first)}>{closedTile}<Next /></button>
                 : wide || !(closed.length || outside.length) ? <div className="tile">{closedTile}</div>
                 : <button className="tile" aria-expanded={expanded} aria-controls="list" onClick={() => setExpanded(!expanded)}>{closedTile}<Next /></button>}
-              {target ? <button className="tile" onClick={() => snow === null ? map.current?.goTo({ name: "", kana: "", at: target }) : map.current?.spot(target, snow)}>{snowTile}<Next /></button>
+              {roads?.paused && covered ? <a className="tile" href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html" target="_blank" rel="noreferrer">
+                <span className="name">除雪（国道など）</span>
+                <span className="value">公式地図へ <External /></span>
+                <small>自動更新停止中</small>
+              </a> : target ? <button className="tile" onClick={() => snow === null ? map.current?.goTo({ name: "", kana: "", at: target }) : map.current?.spot(target, snow)}>{snowTile}<Next /></button>
                 : <div className="tile">{snowTile}</div>}
             </div>
-            <ul className="legend" aria-label="地図の線の見方">
+            <ul className="legend" data-paused={roads?.paused || undefined} aria-label="地図の線の見方">
+              {!roads?.paused && <>
               <li><i className="swatch" data-snow="0" data-still />除雪中</li>
               <li><i className="swatch" data-snow="1" />除雪後{snowText[1]}</li>
               <li><i className="swatch" data-snow="2" />除雪後{snowText[2]}</li>
+              </>}
               <li><i className="swatch" data-snow={route ? "route" : "none"} />{route ? "選択路線" : "除雪情報なし"}</li>
               <li><i className="swatch" data-snow="closed" />通行止め</li>
             </ul>
-            <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>
+            {!roads?.paused && <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>}
             {fresh}
           </>}
         </div>
