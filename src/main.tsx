@@ -9,11 +9,11 @@ import { closuresInView, type Closure, type VisibleRoad, type View } from "./clo
 import { useGlide } from "./glide";
 import { type Segment } from "./hkd/parse";
 import { latest } from "./hkd/status";
-import { Back, Close, ClosedMark, External, Next, Moon, RouteSign, Sun } from "./icons";
+import { Back, ClosedMark, External, Next, Moon, Pin, RouteSign, Star, StarOff, Sun } from "./icons";
 import { createMap } from "./map";
 import { distance, nearestPlace } from "./places/places";
 import { onRoute, routeSnow, type Route } from "./routes/search";
-import { Search } from "./Search";
+import { Search, favorites, favoriteLimit, lookup, toggleFavorite } from "./Search";
 import { useSheet } from "./sheet";
 import { Freshness, useSnapshot, type Meta } from "./snapshot";
 
@@ -66,6 +66,7 @@ function App() {
   useEffect(() => {
     const observer = new ResizeObserver(measure);
     observer.observe(peek.current!);
+    observer.observe(document.querySelector(".search")!);
     return () => observer.disconnect();
   }, [wide]);
 
@@ -109,6 +110,30 @@ function App() {
 
   const home = view && view.zoom >= 8 ? nearestPlace(view.center, view.zoom >= 11.5).name : null;
   const place = view && (home ? `${home}周辺` : "北海道");
+
+  const [starred, setStarred] = useState(favorites);
+  const starKey = route?.key ?? home;
+  const full = !!starKey && !starred.includes(starKey) && starred.length >= favoriteLimit;
+  // 満杯なら押せない理由を、ボタンの形のまま短く見せる。説明文は読まれないため置かない。
+  const star = !starKey ? null : full ? <span className="star full"><StarOff />{favoriteLimit}件まで</span>
+    : <button className="round star" aria-pressed={starred.includes(starKey)} aria-label={`${starKey}をお気に入りにする`}
+      title={starred.includes(starKey) ? "お気に入りから外す" : "お気に入りにする"}
+      onClick={() => setStarred(toggleFavorite(starKey))}><Star on={starred.includes(starKey)} /></button>;
+  const [opening, setOpening] = useState("");
+  async function openFavorite(name: string) {
+    setOpening(name);
+    try {
+      const found = await lookup(name, AbortSignal.timeout(15000));
+      setExpanded(false);
+      if ("place" in found) { setRoute(null); map.current?.goTo(found.place); } else setRoute(found.route);
+    } catch { setError(`${name}を読み込めませんでした。もう一度押してください。`); }
+    setOpening("");
+  }
+  // 検索欄のすぐ下に並べる。今見ている所は押せなくする。
+  const shortcuts = !starred.length ? <p className="hint"><span>よく見る所は</span><Star on={false} /><span>で登録できます</span></p>
+    : <ul className="shortcuts" aria-label="お気に入り">{starred.map(name =>
+    <li key={name}><button aria-current={name === starKey || undefined} aria-busy={opening === name} onClick={() => name !== starKey && openFavorite(name)}>
+      {/^(国道|道道)/.test(name) ? <RouteSign name={name} /> : <Pin />}<span>{name}</span></button></li>)}</ul>;
   // 見出しの町の実績を優先する。隣町の「除雪中」を、見出しの町のことだと読ませない。
   const { snow, target, town } = useMemo(() => {
     const none = { snow: null, target: null, town: "" };
@@ -166,19 +191,21 @@ function App() {
             try { localStorage.setItem("snowmap.theme", dark ? "light" : "dark"); } catch { /* 保存は任意 */ }
           }}>{dark ? <Sun /> : <Moon />}</button>
       </header>
-      <Search onPlace={place => { setRoute(null); setExpanded(false); map.current?.goTo(place); }}
+      <Search below={shortcuts} onPlace={place => { setRoute(null); setExpanded(false); map.current?.goTo(place); }}
         onRoute={next => { setExpanded(false); setRoute(next); }} />
       <section className="panel" ref={panel} data-expanded={expanded || undefined} aria-label={road ? "通行止めの詳細" : "この範囲の状況"}>
         <div className="peek" ref={peek}>
           <button className="handle" aria-label={expanded ? "一覧を閉じる" : "一覧を開く"} aria-expanded={expanded} aria-controls="list" onClick={() => setExpanded(!expanded)} />
           {error && <p className="alert" role="alert">{error}</p>}
           {road ? <Detail road={road} fresh={<Freshness sources={[["通行止め", restrictions]]} />} onBack={() => map.current?.back()} /> : <>
+            {/* 前の画面へ戻る操作は、路線でも通行止めの詳細でも同じ「戻る」にする。×は入力を消すときだけに使う。 */}
+            {route && <div className="bar"><button className="back" onClick={() => setRoute(null)}><Back /><span>戻る</span></button></div>}
             <div className="head">
               {route ? <>
                 <RouteSign name={route.key} />
                 <div><h2>{route.key}</h2>{route.name && <small>{route.name}</small>}</div>
-                <button className="round" aria-label="路線の表示をやめる" title="路線の表示をやめる" onClick={() => setRoute(null)}><Close /></button>
-              </> : <><h2>{place ?? "読み込み中"}</h2><span className="tag">非公式</span>{fresh}</>}
+                {star}
+              </> : <><h2>{place ?? "読み込み中"}</h2><span className="tag">非公式</span>{star}</>}
             </div>
             <div className="tiles">
               {wide && first ? <button className="tile" onClick={() => open(first)}>{closedTile}<Next /></button>
@@ -195,7 +222,7 @@ function App() {
               <li><i className="swatch" data-snow="closed" />通行止め</li>
             </ul>
             <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>
-            {route && fresh}
+            {fresh}
           </>}
         </div>
         <div className="body" id="list" ref={body}>
@@ -219,7 +246,7 @@ function App() {
 function Detail({ road, fresh, onBack }: { road: VisibleRoad; fresh: ReactNode; onBack: () => void }) {
   const [number, name] = split(road.name);
   return <div className="detail">
-    <div className="bar"><button className="back" onClick={onBack}><Back />戻る</button>{fresh}</div>
+    <div className="bar"><button className="back" onClick={onBack}><Back /><span>戻る</span></button>{fresh}</div>
     <div className="head"><RouteSign name={road.name} /><div><h2>{name || number}</h2><small>{[name && number, road.place].filter(Boolean).join("・")}</small></div></div>
     <p className="state"><ClosedMark />{road.label.slice(road.name.length).trim() || "通行止め"}</p>
     <dl>
