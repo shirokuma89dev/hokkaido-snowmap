@@ -102,7 +102,7 @@ header :is(h1, .tag) { position: absolute; width: 1px; height: 1px; overflow: hi
 @keyframes blink { to { background: var(--snow0-soft); box-shadow: 0 0 0 3px transparent; } }
 
 .legend { display: flex; justify-content: space-between; gap: 4px; padding: 12px 4px 4px; }
-.legend li { display: grid; gap: 4px; font-size: 13px; line-height: 20px; white-space: nowrap; }
+.legend li { display: grid; grid-template-rows: auto 1fr; align-items: center; text-align: center; gap: 4px; font-size: 13px; line-height: 20px; white-space: nowrap; }
 .legend .swatch { width: auto; min-width: 100%; }
 .note { padding: 0 4px; color: var(--ink); text-wrap: pretty; word-break: auto-phrase; }
 .fresh { display: flex; flex-wrap: wrap; gap: 0 12px; white-space: nowrap; }
