@@ -175,14 +175,23 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
   let selection: Selection | null = null;
   let previous: { center: LngLatLike; zoom: number } | null = null;
   // 角の丸め方はズームで変わるため、段階が変わったら形を作り直す。
+  // 止まってから差し替えると道が動いて見えるので、拡大縮小の途中で替える。作った形は段階ごとに覚えておく。
   const shapeZoom = () => Math.min(exactZoom, Math.round(map.getZoom()));
   let shape = shapeZoom();
+  const made = new WeakMap<object, globalThis.Map<number, unknown>>();
+  function shaped<T>(list: object, make: () => T): T {
+    const byZoom = made.get(list) ?? new globalThis.Map();
+    made.set(list, byZoom);
+    if (!byZoom.has(shape)) byZoom.set(shape, make());
+    return byZoom.get(shape) as T;
+  }
   function drawRoads() {
     shape = shapeZoom();
-    displayRoute(map, selection && { ...selection, snow: smooth(centered(selection.snow), shape) }, smooth(centered(features), shape), closures);
-    map.getSource<GeoJSONSource>("closures")!.setData({ type: "FeatureCollection", features: smooth(closures, shape) });
+    displayRoute(map, selection && { ...selection, snow: shaped(selection.snow, () => smooth(centered(selection!.snow), shape)) },
+      shaped(features, () => smooth(centered(features), shape)), closures);
+    map.getSource<GeoJSONSource>("closures")!.setData({ type: "FeatureCollection", features: shaped(closures, () => smooth(closures, shape)) });
   }
-  map.on("zoomend", () => { if (routeReady && shapeZoom() !== shape) drawRoads(); });
+  map.on("zoom", () => { if (routeReady && shapeZoom() !== shape) drawRoads(); });
   function selectRoute(next: Selection | null) {
     if (!next && !selection) return;
     choose("");

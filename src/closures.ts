@@ -48,9 +48,9 @@ export function addClosures(map: Map, features: Closure[], before?: string) {
   const width = (scale: number): ExpressionSpecification =>
     ["interpolate", ["linear"], ["zoom"], 5, 1.6 * scale, 9, 3.2 * scale, 14, 6.5 * scale];
   const layout = { "line-cap": "round", "line-join": "round" } as const;
-  // 選んだ規制だけ、外側に明るい縁を足す。対象は map.ts で切り替える。
+  // 選んだ規制だけ、赤い縁を外へ薄く広げる。縁が半透明なので、墨色を下に敷くと縁まで黒ずむ。対象は map.ts で切り替える。
   map.addLayer({ id: "closedFocus", type: "line", source: "closures", layout, filter: ["in", ["get", "id"], ["literal", []]],
-    paint: { "line-color": color("--ink"), "line-width": width(3) } }, before);
+    paint: { "line-color": color("--closed-outline"), "line-width": width(3), "line-opacity": 0.6 } }, before);
   // 端も丸く回り込ませ、始点と終点が分かるようにする。
   for (const [id, name, scale] of [["closedOutline", "--closed-outline", 2], ["closedLine", "--closed-line", 1.1]] as const) {
     map.addLayer({ id, type: "line", source: "closures", layout, paint: { "line-color": color(name), "line-width": width(scale) } }, before);

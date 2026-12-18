@@ -8,7 +8,11 @@
   <link rel="icon" type="image/png" href="/favicon.png">
   <script>
     // 描画前に配色を決め、起動時にもう一方の配色を見せない。
-    try { if (localStorage.getItem("snowmap.theme") === "light") document.documentElement.dataset.theme = "light"; } catch { /* 初期値の暗い画面で表示する。 */ }
+    try {
+      // 自分で切り替えた配色を優先し、なければ端末の設定に合わせる。
+      const saved = localStorage.getItem("snowmap.theme");
+      if ((saved ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "light") document.documentElement.dataset.theme = "light";
+    } catch { /* 暗い画面で表示する。 */ }
   </script>
 </head>
 <body>
