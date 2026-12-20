@@ -279,7 +279,7 @@ function App() {
         <div className="body" id="list" ref={body}>
           {!wide && !road && note}
           {!road && <ul ref={list}>
-            {group(seasonal.length ? "冬期以外の通行止め" : route ? "通行止め" : "この範囲の通行止め", current)}
+            {group(route || seasonal.length ? "通行止め" : "この範囲の通行止め", current)}
             {group("冬期通行止め", seasonal)}
             {group("近くの通行止め", outside, true)}
           </ul>}
