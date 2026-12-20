@@ -35,7 +35,8 @@ const covered: ExpressionSpecification = ["any", ["==", ["get", "class"], "trunk
 export function localize(style: StyleSpecification, noData: string, dark = false) {
   const color = dark ? night : light;
   for (const layer of style.layers) {
-    if (layer.type === "raster") layer.layout = { visibility: "none" };
+    // 立体建物は背景の配色を覆うため、平面の輪郭だけを使う。
+    if (layer.type === "raster" || layer.id === "building-3d") layer.layout = { visibility: "none" };
     if (layer.type === "background") {
       // 広域のタイルには森の形がないため、引いたときは陸全体を森寄りの色にする。
       layer.paint = { "background-color": ["interpolate", ["linear"], ["zoom"], 6.8, color.far, 7.6, color.land] };
@@ -49,8 +50,18 @@ export function localize(style: StyleSpecification, noData: string, dark = false
         : /wood/.test(layer.id) ? color.wood : /^park|grass|wetland|pitch|cemetery/.test(layer.id) ? color.grass
         : /^landuse|aeroway/.test(layer.id) ? color.town : color.land };
       if (layer.id === "park") layer.minzoom = 7.2;
+      if (layer.id === "building") {
+        layer.paint["fill-opacity"] = ["interpolate", ["linear"], ["zoom"], 14, 0, 16, 0.45, 18, 0.75];
+      }
     }
     if (layer.type !== "symbol" || !layer.layout) continue;
+    // バス停名は丁目名と重複しやすい。駅と空港は目印として残す。
+    if (layer.id === "poi_transit") layer.filter = ["in", ["get", "class"], ["literal", ["rail", "airport"]]];
+    if (layer.id === "label_other") {
+      layer.layout["text-font"] = ["Noto Sans Regular"];
+      layer.layout["text-size"] = ["interpolate", ["linear"], ["zoom"], 8, 9, 12, 10, 15, 12];
+      layer.layout["text-padding"] = ["interpolate", ["linear"], ["zoom"], 12, 2, 15, 36, 18, 16];
+    }
     const city = layer.id.startsWith("label_city");
     if (city) {
       layer.layout["text-variable-anchor"] = ["bottom", "right", "left", "top"];
