@@ -29,6 +29,6 @@ const data = await liveClosures(previous.features, async url => {
   if (/Request Rejected/i.test(text)) throw new Error("道路情報 取得拒否");
   if (url.endsWith(".json") && !text.trimStart().startsWith("[")) throw new Error("道路情報 JSON形式不正");
   return text;
-});
+}, previous.winterCheckedAt);
 console.log("通行止め", fetchedAt, data.features.length, "線形なし", data.unmapped.length);
 await writeFile(file, JSON.stringify({ ...data, fetchedAt, demo: false }));

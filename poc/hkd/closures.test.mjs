@@ -91,3 +91,23 @@ test("公式一覧にある新規の通行止めだけを詳細から取得し�
   assert.deepEqual(result.unmapped.map(f => f.id), ["bb"]);
   await assert.rejects(liveClosures([], url => url.includes("List") ? "" : download(url)), /規制一覧/);
 });
+
+test("冬期規制の線は同一区間だけ翌日まで再利用する（合成）", async () => {
+  const { liveClosures } = await import("../../src/hkd/closures.mjs");
+  let end = "乙町";
+  const download = async url => {
+    if (url.endsWith(".js")) return 'CREATE_JSON_PATH = "./../backup/123/abc/"';
+    if (url.includes("List")) return '<div id="tukoKiseiGroup"><td id="tukoKiseiDetailaa"><img src="icon_stop_winter.png"><td class="smt_ud2 ">国道5号</td><td class="smt_ud3 ">甲町</td><td class="smt_ud4 ">' + end + '</td></div>';
+    if (url.includes("TokiTuko")) throw new Error("冬期メッシュ照会");
+    return 'src="../backup/123/abc/file.js"';
+  };
+  const previous = [{ geometry, properties: { id: "aa", kind: "winter", name: "国道5号", from: "甲町", to: end, point: [141, 43] } }];
+  const last = "2026-12-01T00:00:00Z";
+  const load = ms => liveClosures(previous, download, last, new Date(Date.parse(last) + ms));
+  const cached = await load(86399999);
+  assert.equal(cached.winterCheckedAt, last);
+  assert.deepEqual(cached.features[0].geometry, geometry);
+  await assert.rejects(load(86400000), /冬期メッシュ照会/);
+  end = "丙町";
+  await assert.rejects(load(600000), /冬期メッシュ照会/);
+});

@@ -130,8 +130,8 @@ export async function prepareClosures(download) {
   return { features, missing, unmapped };
 }
 
-// 旧データからは照会するメッシュだけを選ぶ。掲載の有無、位置、区分は毎回公式一覧と照合する。
-export async function liveClosures(previous, download) {
+// 掲載の有無と区分は毎回公式一覧で確認し、変更のない冬期規制の線だけを最長1日再利用する。
+export async function liveClosures(previous, download, lastWinterCheck, now = new Date()) {
   const { html, path } = await roadInfoSource(download);
   const roads = unlocated(html, []);
   if (!roads.length || !html.includes('id="tukoKiseiGroup"') || !html.trimEnd().endsWith("</div>")) {
@@ -156,10 +156,18 @@ export async function liveClosures(previous, download) {
     const label = road.name + " " + (truck ? "大型車通行止め" : road.winter ? "冬期通行止め" : "通行止め");
     features.push({ type: "Feature", geometry, properties: { ...road, kind, label, truck, point } });
   }
+  const age = now.getTime() - Date.parse(lastWinterCheck);
+  const reuse = age >= 0 && age < 86400000;
   for (const winter of [true, false]) {
     const meshes = new Set();
-    for (const { properties: p } of previous) {
-      if (pending.get(p.id)?.winter !== winter) continue;
+    for (const { properties: p, geometry } of previous) {
+      const road = pending.get(p.id);
+      if (road?.winter !== winter) continue;
+      if (winter && reuse && p.kind === "winter" && road.from && road.to &&
+          ["name", "from", "to", "reason", "until"].every(key => road[key] === p[key])) {
+        add(p.id, geometry, p.point, p.truck);
+        continue;
+      }
       const [lon, lat] = p.point;
       meshes.add(Math.floor(lat * 1.5) * 100 + Math.floor(lon) - 100);
     }
@@ -181,5 +189,5 @@ export async function liveClosures(previous, download) {
     const { geoJson, marker } = JSON.parse(data[2]);
     add(id, JSON.parse(geoJson).geometry, marker.point.map(Number), false);
   }
-  return { features, unmapped, missing: unmapped.length };
+  return { features, unmapped, missing: unmapped.length, winterCheckedAt: reuse ? lastWinterCheck : now.toISOString() };
 }
