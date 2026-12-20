@@ -121,7 +121,7 @@ function App() {
   // PC では一覧が常に見えているため、行き先が1つに決まるときだけ面を押せるようにする。
   const first = closed.length > 1 ? null : closed[0] ?? outside[0];
 
-  const home = view && view.zoom >= 8 ? nearestPlace(view.center, view.zoom >= 11.5).name : null;
+  const home = view && view.zoom >= 8 ? nearestPlace(view.center, view.zoom).name : null;
   const place = view && (home ? `${home}周辺` : "北海道");
 
   const [starred, setStarred] = useState(favorites);
@@ -181,9 +181,9 @@ function App() {
     if (!view || !roads) return none;
     const all = { ...everywhere, center: view.center };
     const found = selection ? latest(selection.snow, all)
-      : home && latest(roads.features, view, at => nearestPlace(at, view.zoom >= 11.5).name === home) || latest(roads.features, view);
+      : home && latest(roads.features, view, at => nearestPlace(at, view.zoom).name === home) || latest(roads.features, view);
     const at = found?.at ?? (selection ? null : latest(roads.features.map(f => ({ ...f, properties: { ...f.properties, colorClass: 0 } })), all)?.at ?? null);
-    return { snow: found?.colorClass ?? null, target: at, town: at ? nearestPlace(at, view.zoom >= 11.5).name : "" };
+    return { snow: found?.colorClass ?? null, target: at, town: at ? nearestPlace(at, view.zoom).name : "" };
   }, [view, roads, selection, home]);
   const elsewhere = snow !== null && !route && !!home && town !== home;
   // 除雪の場所がもう画面に見えていれば、押しても枠と同じことが出るだけなので、押せる形にしない。

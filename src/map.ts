@@ -7,7 +7,7 @@ import { exactZoom, smooth } from "./smooth";
 import { centered } from "./hkd/center";
 import { bandLayout, bandOpacity, snowBed, snowBand, snowBandOffset, snowOffset, snowOldWidth, snowWidth } from "./hkd/strokes";
 import { statuses, type Segment } from "./hkd/parse";
-import type { Place } from "./places/places";
+import { placeZoom, type Place } from "./places/places";
 import { closedImage, signImage, signs, type Sign } from "./signs";
 
 const viewKey = "snowmap.view";
@@ -346,12 +346,12 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     else reportView();
   }
 
-  function goTo({ at }: Place) {
+  function goTo({ name, at }: Place) {
     choose("");
     origin = null;
     // 路線を表示中に場所を選んだら、路線を検索する前の範囲へは戻さない。
     previous = null;
-    map.flyTo({ center: at, zoom: home.zoom, offset: offset(), duration: 900 });
+    map.flyTo({ center: at, zoom: placeZoom(name), offset: offset(), duration: 900 });
   }
 
   // いちばん新しい除雪の場所を見せる。縮尺は変えない。

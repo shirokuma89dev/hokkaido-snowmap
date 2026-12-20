@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { closuresInView } from "../../src/closures.ts";
 import { latest } from "../../src/hkd/status.ts";
-import { findPlaces, nearestPlace, places } from "../../src/places/places.ts";
+import { findPlaces, nearestPlace, places, placeZoom } from "../../src/places/places.ts";
 
 test("市町村と区を、漢字・ひらがな・カタカナの一部から探す", () => {
   assert.equal(places.length, 189);
@@ -14,8 +14,17 @@ test("市町村と区を、漢字・ひらがな・カタカナの一部から�
 });
 
 test("拡大したときだけ札幌市を区で答える", () => {
-  assert.equal(nearestPlace([141.3544, 43.0618], false).name, "札幌市");
-  assert.match(nearestPlace([141.3544, 43.0618], true).name, /^札幌市.+区$/);
+  assert.equal(nearestPlace([141.3544, 43.0618], 11.49).name, "札幌市");
+  assert.match(nearestPlace([141.3544, 43.0618], 11.5).name, /^札幌市.+区$/);
+});
+
+test("札幌市と全10区を検索後もそれぞれの名前でお気に入り登録できる", () => {
+  const names = ["札幌市", ...places.filter(p => p.name.endsWith("区")).map(p => p.name)];
+  assert.equal(names.length, 11);
+  for (const name of names) {
+    const place = findPlaces(name)[0];
+    assert.equal(nearestPlace(place.at, placeZoom(place.name)).name, name);
+  }
 });
 
 // 合成データ

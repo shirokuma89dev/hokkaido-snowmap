@@ -22,8 +22,16 @@ export function distance([ax, ay]: number[], [bx, by]: number[]) {
   return Math.hypot((ax - bx) * Math.cos(ay * Math.PI / 180), ay - by) * 111.2;
 }
 
+const isWard = (name: string) => /^札幌市.+区$/.test(name);
+
+// 検索後の表示名がお気に入りの登録名になるため、区を選んだときは区が見える倍率まで拡大する。
+export function placeZoom(name: string) {
+  return isWard(name) ? 12 : 10;
+}
+
 // 行政界は持っていないため、中心地がいちばん近い市町村を返す。画面では「周辺」と添える。
-export function nearestPlace(at: number[], wards: boolean): Place {
-  return places.filter(({ name }) => wards ? name !== "札幌市" : !/^札幌市.+区$/.test(name))
+export function nearestPlace(at: number[], zoom: number): Place {
+  const wards = zoom >= 11.5;
+  return places.filter(({ name }) => wards ? name !== "札幌市" : !isWard(name))
     .reduce((a, b) => distance(at, a.at) <= distance(at, b.at) ? a : b);
 }
