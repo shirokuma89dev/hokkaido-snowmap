@@ -55,13 +55,22 @@ function App() {
   const [selected, setSelected] = useState("");
   const [route, setRoute] = useState<Route | null>(null);
   const [error, setError] = useState("");
-  const panel = useSheet(expanded, setExpanded);
+  const [folded, setFolded] = useState(false);
+  const panel = useSheet(expanded, setExpanded, folded, setFolded);
+  const foldedNow = useRef(folded);
+  foldedNow.current = folded && !expanded && !wide;
+  // 行き先を選んだら、たたんだパネルも要点まで戻して結果を見せる。地図が中心を決める前に、戻した後の高さを伝える。
+  const showPeek = () => { setExpanded(false); setFolded(false); if (foldedNow.current) { foldedNow.current = false; measure(); } };
   const peek = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
 
   // パネルの見えている高さを、地図の操作ボタンの位置と「この範囲」の計算に使う。
   const measure = () => {
-    const top = document.querySelector<HTMLElement>(".search")!, height = peek.current!.offsetHeight;
+    const top = document.querySelector<HTMLElement>(".search")!;
+    // たたんだときは見出しの下端までを見せる。
+    const head = peek.current!.querySelector(".head"), bottom = parseFloat(getComputedStyle(peek.current!).paddingBottom);
+    const height = foldedNow.current && head ? Math.round(head.getBoundingClientRect().bottom - peek.current!.getBoundingClientRect().top + bottom)
+      : peek.current!.offsetHeight;
     document.documentElement.style.setProperty("--peek", `${height}px`);
     map.current?.setInset(wideQuery.matches ? { top: 0, bottom: 0 } : { top: top.offsetTop + top.offsetHeight, bottom: height });
   };
@@ -71,6 +80,7 @@ function App() {
     observer.observe(document.querySelector(".search")!);
     return () => observer.disconnect();
   }, [wide]);
+  useEffect(measure, [folded, expanded]);
 
   useEffect(() => {
     if (roads === undefined || restrictions === undefined) return;
@@ -79,8 +89,9 @@ function App() {
     try {
       map.current = createMap(container.current!, roads?.features ?? [], restrictions?.features ?? [], {
         onView: setView,
-        onSelect: key => { setSelected(key); if (key) setExpanded(false); },
-        onDrag: () => setExpanded(false),
+        onSelect: key => { setSelected(key); if (key) showPeek(); },
+        // 地図を触ったらパネルが自分で沈む。場所を空けると同時に、たためることを動きで伝える。
+        onDrag: () => { setExpanded(false); setFolded(true); },
         onError: () => setError("地図の一部を読み込めませんでした。通信を確かめて、開き直してください。"),
       });
       measure();
@@ -126,7 +137,7 @@ function App() {
     setOpening(name);
     try {
       const found = await lookup(name, AbortSignal.timeout(15000));
-      setExpanded(false);
+      showPeek();
       if ("place" in found) { setRoute(null); map.current?.goTo(found.place); } else setRoute(found.route);
     } catch { setError(`${name}を読み込めませんでした。もう一度押してください。`); }
     setOpening("");
@@ -175,9 +186,11 @@ function App() {
     return { snow: found?.colorClass ?? null, target: at, town: at ? nearestPlace(at, view.zoom >= 11.5).name : "" };
   }, [view, roads, selection, home]);
   const elsewhere = snow !== null && !route && !!home && town !== home;
+  // 除雪の場所がもう画面に見えていれば、押しても枠と同じことが出るだけなので、押せる形にしない。
+  const away = !!target && !!view && (target[0] < view.west || target[0] > view.east || target[1] < view.south || target[1] > view.north);
   const covered = !route || route.key.startsWith("国道");
 
-  const open = (road: VisibleRoad) => { setExpanded(false); map.current?.point(road); };
+  const open = (road: VisibleRoad) => { showPeek(); map.current?.point(road); };
   const list = useGlide<HTMLUListElement>();
   useEffect(() => { body.current?.scrollTo(0, 0); }, [route]);
 
@@ -207,6 +220,8 @@ function App() {
     <small>{!roads || roads.paused ? "" : !covered ? "道道の情報はなし" : snow === null ? target ? `最寄りは${town}周辺` : "未除雪とは限りません" : elsewhere ? `付近で${snow ? "除雪後" : ""}${snowText[snow]}` : home || route ? `${town}の一部の区間` : `${town}など`}</small>
   </>;
 
+  // スマホの要点には場所が少ないため、注意書きは一覧の先頭に置く。
+  const note = !roads?.paused && <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>;
   const fresh = <Freshness sources={[["除雪", roads], ["通行止め", restrictions]]} />;
   return <main>
     <div ref={container} id="map" />
@@ -221,11 +236,11 @@ function App() {
             try { localStorage.setItem("snowmap.theme", dark ? "light" : "dark"); } catch { /* 保存は任意 */ }
           }}>{dark ? <Sun /> : <Moon />}</button>
       </header>
-      <Search below={shortcuts} onPlace={place => { setRoute(null); setExpanded(false); map.current?.goTo(place); }}
-        onRoute={next => { setExpanded(false); setRoute(next); }} />
-      <section className="panel" ref={panel} data-expanded={expanded || undefined} aria-label={road ? "通行止めの詳細" : "この範囲の状況"}>
-        <div className="peek" ref={peek}>
-          <button className="handle" aria-label={expanded ? "一覧を閉じる" : "一覧を開く"} aria-expanded={expanded} aria-controls="list" onClick={() => setExpanded(!expanded)} />
+      <Search below={shortcuts} onPlace={place => { setRoute(null); showPeek(); map.current?.goTo(place); }}
+        onRoute={next => { showPeek(); setRoute(next); }} />
+      <section className="panel" ref={panel} data-expanded={expanded || undefined} data-folded={foldedNow.current || undefined} aria-label={road ? "通行止めの詳細" : "この範囲の状況"}>
+        <div className="peek" ref={peek} onClick={event => { if (foldedNow.current && !(event.target as Element).closest("button")) setFolded(false); }}>
+          <button className="handle" aria-label={expanded ? "一覧を閉じる" : folded ? "パネルを開く" : "パネルをたたむ"} aria-expanded={!foldedNow.current} onClick={() => expanded ? setExpanded(false) : setFolded(!folded)} />
           {error && <p className="alert" role="alert">{error}</p>}
           {road ? <Detail road={road} fresh={<Freshness sources={[["通行止め", restrictions]]} />} onBack={() => map.current?.back()} /> : <>
             {/* 前の画面へ戻る操作は、路線でも通行止めの詳細でも同じ「戻る」にする。×は入力を消すときだけに使う。 */}
@@ -245,23 +260,24 @@ function App() {
                 <span className="name">除雪（国道など）</span>
                 <span className="value">公式地図へ <External /></span>
                 <small>自動更新停止中</small>
-              </a> : target ? <button className="tile" onClick={() => snow === null ? map.current?.goTo({ name: "", kana: "", at: target }) : map.current?.spot(target, snow)}>{snowTile}<Next /></button>
+              </a> : target && away ? <button className="tile" onClick={() => snow === null ? map.current?.goTo({ name: "", kana: "", at: target }) : map.current?.spot(target, snow)}>{snowTile}<Next /></button>
                 : <div className="tile">{snowTile}</div>}
             </div>
             <ul className="legend" data-paused={roads?.paused || undefined} aria-label="地図の線の見方">
               {!roads?.paused && <>
               <li><i className="swatch" data-snow="0" data-still />除雪中</li>
-              <li><i className="swatch" data-snow="1" />除雪後{snowText[1]}</li>
-              <li><i className="swatch" data-snow="2" />除雪後{snowText[2]}</li>
+              <li><i className="swatch" data-snow="1" />{wide && "除雪後"}{snowText[1]}</li>
+              <li><i className="swatch" data-snow="2" />{wide && "除雪後"}{snowText[2]}</li>
               </>}
-              <li><i className="swatch" data-snow={route ? "route" : "none"} />{route ? "選択路線" : "除雪情報なし"}</li>
+              {wide && <li><i className="swatch" data-snow={route ? "route" : "none"} />{route ? "選択路線" : "除雪情報なし"}</li>}
               <li><i className="swatch" data-snow="closed" />通行止め</li>
             </ul>
-            {!roads?.paused && <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>}
+            {wide && note}
             {fresh}
           </>}
         </div>
         <div className="body" id="list" ref={body}>
+          {!wide && !road && note}
           {!road && <ul ref={list}>
             {group(seasonal.length ? "冬期以外の通行止め" : route ? "通行止め" : "この範囲の通行止め", current)}
             {group("冬期通行止め", seasonal)}

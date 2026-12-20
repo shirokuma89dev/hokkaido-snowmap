@@ -61,11 +61,20 @@ header :is(h1, .tag) { position: absolute; width: 1px; height: 1px; overflow: hi
   transform: translateY(calc(100% - var(--peek, 100%) + var(--drag, 0px))); transition: transform var(--move); }
 .panel[data-expanded] { transform: translateY(max(0px, var(--drag, 0px))); }
 .panel[data-dragging] { transition: none; }
+/* たたんだときは見出しだけを見せる。下の余白（ホームバーの分）から要点の枠がのぞかないよう隠す。 */
+.panel[data-folded]:not([data-dragging]) :is(.peek, .detail) > :not(.handle, .bar, .head, .alert, .detail) { opacity: 0; visibility: hidden; }
+:is(.peek, .detail) > * { transition: opacity var(--move), visibility var(--move); }
 /* 引き上げたときや弾んだときに、下から地図が見えないようにする。 */
 .panel::after { content: ""; position: absolute; inset: 100% 0 auto; height: 60px; background: var(--paper); }
 .peek { flex: none; padding: 0 var(--pad) max(var(--pad), env(safe-area-inset-bottom)); touch-action: none; user-select: none; }
-.handle { display: block; width: 100%; height: 20px; }
-.handle::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto; border-radius: 2px; background: var(--muted); opacity: .6; }
+/* つまみは、上下どちらにも動かせるときは横棒、片方にしか動かせないときはその向きの矢印にする。 */
+.handle { position: relative; display: block; width: 100%; height: 24px; }
+.handle::before, .handle::after { content: ""; position: absolute; top: 8px; left: 50%; width: 20px; height: 4px; border-radius: 2px; background: var(--muted); transition: transform var(--move); }
+.handle::before { transform: translateX(-18px) rotate(var(--tilt, 0deg)); }
+.handle::after { transform: translateX(-2px) rotate(calc(-1 * var(--tilt, 0deg))); }
+[data-expanded] .handle { --tilt: 16deg; }
+[data-folded] .handle { --tilt: -16deg; }
+[data-dragging] .handle { --tilt: 0deg; }
 .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--pad) max(var(--pad), env(safe-area-inset-bottom)); visibility: hidden; transition: visibility 0s 280ms; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
 [data-expanded] .body, [data-dragging] .body { visibility: visible; transition: none; }
 .alert { margin-bottom: 8px; padding: 10px 14px; border-radius: var(--inner); background: var(--board); font-size: 13px; line-height: 20px; }
@@ -142,6 +151,15 @@ a.tile .value svg { width: 14px; height: 14px; }
 /* 地図と同じく、3時間以内は太く帯を付け、3時間を過ぎたら細くする。 */
 .legend .swatch:is([data-snow="0"], [data-snow="1"])::before { inset: 3px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 35%, transparent); }
 .legend .swatch[data-snow="2"]::before { inset: 5px 0; }
+/* スマホの凡例は1行に収める。そのため「除雪後」を省く。 */
+@media (max-width: 759.98px) {
+  .legend { display: flex; justify-content: space-between; gap: 8px; padding: 12px 4px 4px; font-size: 12px; line-height: 20px; white-space: nowrap; }
+  .legend[data-paused] { justify-content: flex-start; }
+  .legend li { gap: 6px; }
+  .legend .swatch { width: 20px; }
+  /* 一覧を開くと案内とつまみが重なり、閉じられなくなる。 */
+  .search:has(+ .panel[data-expanded]) :is(.hint, .shortcuts) { display: none; }
+}
 .note { margin: 0 4px; padding-top: 8px; border-top: 1px solid var(--line); text-wrap: pretty; }
 .fresh { display: flex; flex-wrap: wrap; gap: 0 12px; white-space: nowrap; }
 .peek > .fresh { padding: 0 4px; }
@@ -202,7 +220,9 @@ dd span { display: block; }
 :is(button.tile, .row, .back, .round, .results button):active { transform: scale(.97); }
 
 @media (max-width: 359.99px) {
-  .legend .swatch { width: 20px; }
+  .legend { gap: 4px; padding-inline: 0; font-size: 11px; }
+  .legend li { gap: 4px; }
+  .legend .swatch { width: 16px; }
   .tile { padding-inline: 12px; }
   }
 /* 面が狭いときは、矢印と重ならないよう線の見本を省く。 */
