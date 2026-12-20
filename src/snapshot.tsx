@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { manualLifetime } from "./hkd/manual";
+import { useEffect, useMemo, useState } from "react";
 
 // updatedAt は提供元が示す更新日時（除雪のみ）。fetchedAt はこちらの取得時刻で、同じ回の判定と予備の表示に使う。
-export type Meta = { demo: boolean; paused?: boolean; failed?: boolean; fetchedAt: string | null; updatedAt?: string | null };
+export type Meta = { demo: boolean; paused?: boolean; manual?: boolean; failed?: boolean; fetchedAt: string | null; updatedAt?: string | null };
 
 // 電波が一瞬切れただけで情報が消えないよう、1回だけやり直す。
 export async function getJson(path: string, signal: AbortSignal) {
@@ -36,7 +37,19 @@ export function useSnapshot<T extends Meta>(source: string, field: keyof T) {
     const timer = setInterval(refresh, 10 * 60_000);
     return () => { clearInterval(timer); controller.abort(); };
   }, [source, field]);
-  return data;
+  const [expired, setExpired] = useState<T | null>();
+  const manual = useMemo(() => {
+    if (source !== "hkd" || !data?.paused || data === expired ||
+        !manualLifetime(data.fetchedAt, data.updatedAt, Date.now())) return null;
+    return { ...data, paused: false, manual: true };
+  }, [data, expired, source]);
+  useEffect(() => {
+    if (!manual) return;
+    const remaining = manualLifetime(manual.fetchedAt, manual.updatedAt, Date.now());
+    const timer = setTimeout(() => setExpired(data), remaining + 1);
+    return () => clearTimeout(timer);
+  }, [manual, data]);
+  return manual ?? data;
 }
 
 export function elapsed(milliseconds: number) {
@@ -68,9 +81,9 @@ export function Freshness({ sources }: { sources: [string, Meta | null | undefin
     const shown = Number.isFinite(official) ? official : time;
     const text = data === undefined ? "読み込み中" : !data ? "読み込めませんでした" : data.demo ? "デモ（合成データ）"
       : !known ? data.failed ? "更新できませんでした" : "取得時刻不明"
-      : `${stamp(shown, now)}${shown === official ? "更新" : "取得"}・${data.failed ? "更新できず" : data.paused ? "自動更新停止中" : elapsed(now - shown)}`;
+      : `${stamp(shown, now)}${shown === official ? "更新" : "取得"}・${data.failed ? "更新できず" : data.manual ? "手動更新" : data.paused ? "自動更新停止中" : elapsed(now - shown)}`;
     const clock = known ? new Date(shown).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" }) : "";
-    return { paused: data?.paused, name, text, clock, official: shown === official, time: known && !data?.failed && !data?.demo ? time : NaN,
+    return { paused: data?.paused || data?.manual, name, text, clock, official: shown === official, time: known && !data?.failed && !data?.demo ? time : NaN,
       old: !data ? data === null : data.demo || !!data.failed || !!data.paused || (known && now - shown >= 30 * 60000) };
   });
   // 数秒違いで取得したものは、分をまたいでも同じ回として扱う。古いほうの時刻を出す。
