@@ -38,14 +38,19 @@ declare
   n int := 0;
 begin
   if not pg_try_advisory_xact_lock(741210) or not exists(select from snow.batch) then return; end if;
+  -- HTTP応答の保存期限が切れても自動再開させない。
+  if exists (
+    select from snow.batch q join net._http_response r on r.id=q.request_id
+    where r.status_code in (401,403,429) or r.content ilike '%Request Rejected%'
+       or (q.region>0 and ltrim(r.content) like '<%')
+  ) then
+    perform cron.alter_job(jobid, active := false) from cron.job where jobname in ('snow-fetch','snow-publish');
+    return;
+  end if;
   for b in
     select q.*, r.status_code, r.content, r.created
     from snow.batch q left join net._http_response r on r.id=q.request_id order by region
   loop
-    if b.status_code in (401,403,429) or b.content ilike '%Request Rejected%'
-       or (b.region>0 and ltrim(b.content) like '<%') then
-      raise exception 'source refused, batch retained';
-    end if;
     if b.status_code is distinct from 200 or b.content is null then
       if now()-b.started > interval '3 min' then delete from snow.batch; end if;
       return;
