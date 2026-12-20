@@ -36,12 +36,6 @@ jobs:
       - run: node --test scripts/check-runtime.mjs
       - run: node scripts/route-archive.mjs
       - run: test -s public/data/routes/index.json
-      - if: vars.FETCH_SOURCE == 'roadinfo' || (inputs.live != true && vars.AUTO_UPDATE != 'true')
-        run: gh release download current-data --pattern snapshot.json.gz
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - if: vars.FETCH_SOURCE == 'roadinfo' || (inputs.live != true && vars.AUTO_UPDATE != 'true')
-        run: node scripts/snapshot.mjs --paused
       - if: inputs.live == true || vars.AUTO_UPDATE == 'true'
         env:
           SOURCE: ${{ vars.FETCH_SOURCE }}
@@ -59,7 +53,7 @@ jobs:
         with:
           path: dist/app
   deploy:
-    if: github.event_name != 'workflow_dispatch' || inputs.live == true || vars.AUTO_UPDATE == 'true'
+    if: inputs.live == true || vars.AUTO_UPDATE == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:
