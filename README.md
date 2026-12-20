@@ -26,6 +26,10 @@
 
 参考資料　[北海道開発局「著作権について」](https://www.hkd.mlit.go.jp/ky/ki/kouhou/ud49g7000000omnw.html)・[公共データ利用規約（PDL 1.0）](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)
 
+## お問い合わせ
+
+掲載内容の修正・削除やデータ利用に関するご連絡は、開発者の [shirokuma89dev](https://github.com/shirokuma89dev)（[code@shirokuma89.dev](mailto:code@shirokuma89.dev)）までお願いします。
+
 ## 技術構成
 
 React・TypeScript・MapLibre GL JS で地図を描画し、GitHub Pages で公開しています。

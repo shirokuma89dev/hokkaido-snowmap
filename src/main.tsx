@@ -289,6 +289,7 @@ function App() {
             <p>除雪 <a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html">北海道開発局<External /></a></p>
             <p>通行止め <a href="https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/">北海道地区道路情報<External /></a></p>
             <p>地図 <a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p>
+            <p><a href="https://github.com/shirokuma89dev/hokkaido-snowmap#お問い合わせ">開発者へのお問い合わせ（GitHub）<External /></a></p>
           </footer>
         </div>
       </section>
