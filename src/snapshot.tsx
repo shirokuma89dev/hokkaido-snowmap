@@ -1,4 +1,5 @@
-import { manualLifetime } from "./hkd/manual";
+import { parseLatest } from "./hkd/live";
+import { snowLifetime } from "./hkd/manual";
 import { useEffect, useMemo, useState } from "react";
 
 // updatedAt は提供元が示す更新日時（除雪のみ）。fetchedAt はこちらの取得時刻で、同じ回の判定と予備の表示に使う。
@@ -7,6 +8,13 @@ export type Meta = { demo: boolean; paused?: boolean; manual?: boolean; failed?:
 // 電波が一瞬切れただけで情報が消えないよう、1回だけやり直す。
 export async function getJson(path: string, signal: AbortSignal) {
   const get = async () => {
+    if (path === "hkd" && location.hostname === "hokkaido-snowmap.shirokuma89.dev") {
+      const response = await fetch("https://hokkaido-snowmap-data.takaki-5dc.workers.dev/snow.json", {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      return parseLatest(await response.json());
+    }
     const response = await fetch(`./data/${path}.json`, { signal, cache: "no-cache" });
     if (!response.ok) throw new Error(`${response.status}`);
     return response.json();
@@ -38,18 +46,19 @@ export function useSnapshot<T extends Meta>(source: string, field: keyof T) {
     return () => { clearInterval(timer); controller.abort(); };
   }, [source, field]);
   const [expired, setExpired] = useState<T | null>();
-  const manual = useMemo(() => {
-    if (source !== "hkd" || !data?.paused || data === expired ||
-        !manualLifetime(data.fetchedAt, data.updatedAt, Date.now())) return null;
-    return { ...data, paused: false, manual: true };
-  }, [data, expired, source]);
   useEffect(() => {
-    if (!manual) return;
-    const remaining = manualLifetime(manual.fetchedAt, manual.updatedAt, Date.now());
+    if (source !== "hkd" || !data || data.demo) return;
+    const remaining = snowLifetime(data.fetchedAt, data.updatedAt, Date.now());
     const timer = setTimeout(() => setExpired(data), remaining + 1);
     return () => clearTimeout(timer);
-  }, [manual, data]);
-  return manual ?? data;
+  }, [data, source]);
+  return useMemo(() => {
+    if (source !== "hkd" || !data || data.demo) return data;
+    if (data === expired || !snowLifetime(data.fetchedAt, data.updatedAt, Date.now())) {
+      return { ...data, paused: true };
+    }
+    return data.paused ? { ...data, paused: false, manual: true } : data;
+  }, [source, data, expired]);
 }
 
 export function elapsed(milliseconds: number) {

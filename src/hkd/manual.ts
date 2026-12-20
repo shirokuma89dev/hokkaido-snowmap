@@ -1,5 +1,5 @@
-// 手動配信では公式更新と取得の早い方から30分で公式地図に戻す。
-export function manualLifetime(fetchedAt: string | null, updatedAt: string | null | undefined, now: number) {
+// 除雪実績は公式更新と取得の早い方から30分で公式地図に戻す。
+export function snowLifetime(fetchedAt: string | null, updatedAt: string | null | undefined, now: number) {
   const fetched = Date.parse(fetchedAt ?? "");
   const updated = updatedAt == null ? fetched : Date.parse(updatedAt);
   if (!(fetched <= now && updated <= now)) return 0;
