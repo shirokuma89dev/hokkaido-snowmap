@@ -1,37 +1,24 @@
-# hokkaido-snowmap
+# Hokkaido Snowmap
 
-[北海道の除雪と通行止め](https://hokkaido-snowmap.shirokuma89.dev/) は、北海道の道路情報を確認できる非公式の地図です。市町村や路線番号で検索できます。React、TypeScript、MapLibre GL JS と OpenFreeMap を使用しています。
+[北海道の除雪と通行止めを地図で見る](https://hokkaido-snowmap.shirokuma89.dev/)
 
-## ローカル起動
+北海道の国道などの除雪実績と、国道・道道の通行止めをまとめた非公式の地図です。
 
-Node.js 24 以上で実行します。背景地図の表示には通信が必要です。
+![札幌市周辺の除雪実績と通行止め](assets/screenshots/sapporo.webp)
 
-```sh
-npm ci
-npm run data -- --demo
-npm run dev
-```
+| 国道12号の除雪状況 | 国道334号の通行止め |
+| --- | --- |
+| ![国道12号の全線を強調した地図](assets/screenshots/route-12.webp) | ![国道334号の規制区間と通行止めの理由](assets/screenshots/closure-334.webp) |
 
-デモは合成データです。実データをローカルで単発検証する場合は、デモ生成の代わりに `npm run data -- --fetch` を実行します。北海道開発局10地域と札幌市の公開ページを各1回取得し、国道と道道の規制情報と照合用の地域データも取得します。定期実行はありません。
+## 使い方
 
-`public/data/` は Git 管理外です。デモ生成は全データを上書きします。単発取得の失敗時は該当する提供元の前回の実データを残し、更新失敗を記録して終了コード1を返します。初回失敗時は該当データを表示できません。時刻は日本時間で表示し、取得から30分以上を目安に注意を表示します。
+「札幌市」で周辺の状況を、「国道12号」で路線に沿った状況を確認できます。通行止めの区間を選ぶと、規制の理由や解除予定が表示されます。よく見る場所や路線は☆でお気に入りに登録できます。
 
-## テストと静的配信
+除雪実績は国道と一部の高速道路が対象です。灰色の道でも除雪済みの場合があります。出発前には[北海道開発局](https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html)と[北海道地区道路情報](https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/)で最新情報をご確認ください。
 
-```sh
-npm test
-npm run build
-python3 -m http.server 18766 --bind 127.0.0.1 --directory dist/app
-```
+## 技術構成
 
-成果物は `dist/app/` です。生成時点のデータを含むので、実データ版を公開しないでください。
+React・TypeScript・MapLibre GL JS で地図を描画し、GitHub Pages で公開しています。背景地図は OpenFreeMap、[路線データ](assets/README.md)は © OpenStreetMap contributors（ODbL 1.0）です。
 
-## 公開版
-
-GitHub Actions の Snowmap Pages は毎時7、17、27、37、47、57分に起動する設定です。起動や配信に遅れが生じる場合があります。失敗した回は公開せず、前回の配信内容を維持します。
-
-- `AUTO_UPDATE=true` と `FETCH_SOURCE=roadinfo` で[北海道地区道路情報](https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/)から通行止めを更新します。規制一覧と一次メッシュ、規制詳細を照合し、線形がある区間のみ表示します。取得時刻は公式の更新時刻とは異なります。
-- 除雪実績はクラウドからの取得を停止しています。停止中は古い作業区間を非表示にし、[北海道開発局の公式地図](https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html)を案内します。
-- `current-data` リリースの `snapshot.json.gz` は参照用の保存データです。Actionsでは前回の公開データを参照し、メッシュを選択します。10分以内の push では再取得しません。
-
-路線データは © OpenStreetMap contributors、[ODbL 1.0](https://www.openstreetmap.org/copyright) に基づき提供します。[路線目録](https://shirokuma89dev.github.io/hokkaido-snowmap/data/routes/index.json) の各キーに .json を付けた同じディレクトリのファイルが各路線の座標列です。
+- **除雪**　[Supabase](deploy/supabase/snow.sql) で10分ごとに取得し、[Cloudflare Workers](deploy/cloudflare/worker.js) でキャッシュします。
+- **通行止め**　[GitHub Actions](.github/workflows/pages.yml) で取得し、サイトと一緒に更新します。
