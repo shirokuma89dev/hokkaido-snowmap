@@ -392,7 +392,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     const wholeZoom = map.cameraForBounds(hokkaido, { padding: wholePadding() })?.zoom;
     if (wholeZoom === undefined || !Number.isFinite(wholeZoom)) return;
     const routeZoom = selection && map.cameraForBounds(routeBounds(selection.route), { padding: padding() })?.zoom;
-    const min = Math.max(0, Math.min(wholeZoom, routeZoom ?? wholeZoom));
+    const min = Math.max(0, Math.min(wholeZoom, routeZoom ?? wholeZoom) - 0.5);
     if (Math.abs(map.getMinZoom() - min) > 0.0001) map.setMinZoom(min);
   }
   map.on("resize", updateMinZoom);
