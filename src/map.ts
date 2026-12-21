@@ -108,7 +108,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
   const css = getComputedStyle(container);
   const color = (name: string) => css.getPropertyValue(name).trim();
   const view = initialView();
-  const map = new Map({ container, ...view, minZoom: 4, maxZoom: 18, attributionControl: false,
+  const map = new Map({ container, ...view, minZoom: 0, maxZoom: 18, attributionControl: false,
     dragRotate: false, touchPitch: false, locale: {
       "NavigationControl.ZoomIn": "拡大", "NavigationControl.ZoomOut": "縮小",
       "GeolocateControl.FindMyLocation": "現在地を表示", "GeolocateControl.LocationNotAvailable": "現在地を取得できません",
@@ -174,6 +174,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
   function setInset(next: typeof inset) {
     const first = !inset.bottom && next.bottom > 0;
     inset = next;
+    updateMinZoom();
     // 初めて開いたときは、札幌が検索欄とパネルの間の中央に来るようにする。
     if (first && view === home) map.easeTo({ center: home.center, offset: offset(), duration: 0 });
     if (chosenAt) {
@@ -219,6 +220,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     whole.title = next ? "路線の全体を表示" : "北海道の全体を表示";
     if (next && !selection) previous = { center: map.getCenter(), zoom: map.getZoom() };
     selection = next;
+    updateMinZoom();
     if (routeReady) drawRoads();
     if (next) overview();
     else if (previous) {
@@ -382,10 +384,23 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     map.easeTo({ center: at, offset: offset(), duration: 700 });
   }
 
+  const hokkaido = new LngLatBounds([139.4, 41.4], [145.8, 45.5]);
+  const wholePadding = () => ({ ...padding(), left: 16, right: 16 });
+
+  // 「全道」と同じ余白で計算する。路線検索時は操作ボタンの分も確保する。
+  function updateMinZoom() {
+    const wholeZoom = map.cameraForBounds(hokkaido, { padding: wholePadding() })?.zoom;
+    if (wholeZoom === undefined || !Number.isFinite(wholeZoom)) return;
+    const routeZoom = selection && map.cameraForBounds(routeBounds(selection.route), { padding: padding() })?.zoom;
+    const min = Math.max(0, Math.min(wholeZoom, routeZoom ?? wholeZoom));
+    if (Math.abs(map.getMinZoom() - min) > 0.0001) map.setMinZoom(min);
+  }
+  map.on("resize", updateMinZoom);
+
   function overview() {
     popup.remove();
     if (selection) return void map.fitBounds(routeBounds(selection.route), { padding: padding(), maxZoom: 13, duration: 500 });
-    map.fitBounds([[139.4, 41.4], [145.8, 45.5]], { padding: { ...padding(), left: 16, right: 16 }, duration: 700 });
+    map.fitBounds(hokkaido, { padding: wholePadding(), duration: 700 });
   }
   return { selectRoute, exitRoute, point, back, goTo, spot, setInset, remove: () => map.remove() };
 }
