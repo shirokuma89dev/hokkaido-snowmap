@@ -1,5 +1,6 @@
-const source = 'https://zfxyontukfrwlddaqgqv.supabase.co/rest/v1/snow_latest?select=fetched_at,heading,segments';
-const apikey = 'sb_publishable_Y9TBF4QLHH_DVGDXLrNpZg_YU0u8IuI';
+import { latestUrl, apikey } from "../supabase/latest.js";
+
+const source = latestUrl + "?select=fetched_at,heading,segments";
 
 export default {
   async fetch(request, env, ctx) {
