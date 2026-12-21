@@ -1,9 +1,9 @@
 import { parseLatest } from "./hkd/live";
-import { snowLifetime } from "./hkd/manual";
+import { snowDisplay } from "./hkd/manual";
 import { useEffect, useMemo, useState } from "react";
 
 // updatedAt は提供元が示す更新日時（除雪のみ）。fetchedAt はこちらの取得時刻で、同じ回の判定と予備の表示に使う。
-export type Meta = { demo: boolean; paused?: boolean; manual?: boolean; failed?: boolean; fetchedAt: string | null; updatedAt?: string | null };
+export type Meta = { demo: boolean; paused?: boolean; delayed?: boolean; manual?: boolean; failed?: boolean; fetchedAt: string | null; updatedAt?: string | null };
 
 // 電波が一瞬切れただけで情報が消えないよう、1回だけやり直す。
 export async function getJson(path: string, signal: AbortSignal) {
@@ -45,20 +45,21 @@ export function useSnapshot<T extends Meta>(source: string, field: keyof T) {
     const timer = setInterval(refresh, 10 * 60_000);
     return () => { clearInterval(timer); controller.abort(); };
   }, [source, field]);
-  const [expired, setExpired] = useState<T | null>();
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     if (source !== "hkd" || !data || data.demo) return;
-    const remaining = snowLifetime(data.fetchedAt, data.updatedAt, Date.now());
-    const timer = setTimeout(() => setExpired(data), remaining + 1);
+    const { remaining } = snowDisplay(data.fetchedAt, data.updatedAt, Date.now());
+    if (!remaining) return;
+    const timer = setTimeout(() => setTick(n => n + 1), remaining + 1);
     return () => clearTimeout(timer);
-  }, [data, source]);
+  }, [data, source, tick]);
   return useMemo(() => {
     if (source !== "hkd" || !data || data.demo) return data;
-    if (data === expired || !snowLifetime(data.fetchedAt, data.updatedAt, Date.now())) {
-      return { ...data, paused: true };
-    }
+    const { state } = snowDisplay(data.fetchedAt, data.updatedAt, Date.now());
+    if (state === "expired") return { ...data, paused: true };
+    if (state === "delayed") return { ...data, paused: false, delayed: true };
     return data.paused ? { ...data, paused: false, manual: true } : data;
-  }, [source, data, expired]);
+  }, [source, data, tick]);
 }
 
 export function elapsed(milliseconds: number) {
@@ -90,10 +91,10 @@ export function Freshness({ sources }: { sources: [string, Meta | null | undefin
     const shown = Number.isFinite(official) ? official : time;
     const text = data === undefined ? "読み込み中" : !data ? "読み込めませんでした" : data.demo ? "デモ（合成データ）"
       : !known ? data.failed ? "更新できませんでした" : "取得時刻不明"
-      : `${stamp(shown, now)}${shown === official ? "更新" : "取得"}・${data.failed ? "更新できず" : data.manual ? "手動更新" : data.paused ? "自動更新停止中" : elapsed(now - shown)}`;
+      : `${stamp(shown, now)}${shown === official ? "更新" : "取得"}・${data.paused ? "最新情報なし" : data.delayed ? "更新遅延" : data.failed ? "更新できず" : data.manual ? "手動更新" : elapsed(now - shown)}`;
     const clock = known ? new Date(shown).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" }) : "";
-    return { paused: data?.paused || data?.manual, name, text, clock, official: shown === official, time: known && !data?.failed && !data?.demo ? time : NaN,
-      old: !data ? data === null : data.demo || !!data.failed || !!data.paused || (known && now - shown >= 30 * 60000) };
+    return { paused: data?.paused || data?.manual || data?.delayed, name, text, clock, official: shown === official, time: known && !data?.failed && !data?.demo ? time : NaN,
+      old: !data ? data === null : data.demo || !!data.failed || !!data.paused || !!data.delayed || (known && now - shown >= 30 * 60000) };
   });
   // 数秒違いで取得したものは、分をまたいでも同じ回として扱う。古いほうの時刻を出す。
   lines.sort((a, b) => a.time - b.time);

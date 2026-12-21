@@ -34,7 +34,7 @@ const cause = (reason?: string) => reason && reason !== "その他" ? reason : "
 const split = (name: string) => [name.split(/\s/)[0], name.split(/\s+/).slice(1).join(" ")];
 
 const everywhere = { west: -180, east: 180, south: -90, north: 90 };
-const snowText = ["除雪中", "3時間以内", "3〜9時間", "3〜9時間"];
+
 const title = (road: VisibleRoad) => split(road.name)[1] || road.place || road.name;
 
 const wideQuery = matchMedia("(min-width: 760px)");
@@ -45,7 +45,7 @@ function App() {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<ReturnType<typeof createMap> | null>(null);
   const snapshot = useSnapshot<Roads>("hkd", "features");
-  // 更新停止中の作業実績を現在の「除雪中」として描画しない。
+  // 期限切れの作業実績を現在の「除雪中」として描画しない。
   const roads = useMemo(() => snapshot?.paused ? { ...snapshot, features: [] } : snapshot, [snapshot]);
   const restrictions = useSnapshot<Restrictions>("closures", "features");
   const wide = useWide();
@@ -88,6 +88,7 @@ function App() {
     setError("");
     try {
       map.current = createMap(container.current!, roads?.features ?? [], restrictions?.features ?? [], {
+        delayed: !!roads?.delayed,
         onView: setView,
         onSelect: key => { setSelected(key); if (key) showPeek(); },
         // 地図を触ったらパネルが自分で沈む。場所を空けると同時に、たためることを動きで伝える。
@@ -214,14 +215,15 @@ function App() {
     <small>{ready && (closed.length === 0 ? outside[0]?.at ? `最寄りは約${Math.round(distance(view.center, outside[0].at))}km先` : "掲載なし"
       : current.length === 0 ? "すべて冬期通行止め" : seasonal.length ? `うち冬期 ${seasonal.length}か所` : `${title(current[0])}${current.length > 1 ? " ほか" : ""}`)}</small>
   </>;
+  const snowText = [roads?.delayed ? "当時除雪中" : "除雪中", "3時間以内", "3〜9時間", "3〜9時間"];
   const snowTile = <>
-    <span className="name"><i className="swatch" data-snow={snow ?? (route ? "route" : "none")} />{!elsewhere && snow != null && snow > 0 ? "除雪からの経過" : "除雪（国道など）"}</span>
-    <span className="value">{roads === undefined || (roads && !view) ? "…" : !roads ? "確認できません" : !covered ? "対象外" : roads.paused ? "更新停止中" : snow === null ? "情報なし" : elsewhere ? town : snowText[snow]}</span>
+    <span className="name"><i className="swatch" data-still={roads?.delayed || undefined} data-snow={snow ?? (route ? "route" : "none")} />{!elsewhere && snow != null && snow > 0 ? "除雪からの経過" : "除雪（国道など）"}</span>
+    <span className="value">{roads === undefined || (roads && !view) ? "…" : !roads ? "確認できません" : !covered ? "対象外" : roads.paused ? "確認できません" : snow === null ? "情報なし" : elsewhere ? town : snowText[snow]}</span>
     <small>{!roads || roads.paused ? "" : !covered ? "道道の情報はなし" : snow === null ? target ? `最寄りは${town}周辺` : "未除雪とは限りません" : elsewhere ? `付近で${snow ? "除雪後" : ""}${snowText[snow]}` : home || route ? `${town}の一部の区間` : `${town}など`}</small>
   </>;
 
   // スマホの要点には場所が少ないため、注意書きは一覧の先頭に置く。
-  const note = !roads?.paused && <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>;
+  const note = roads?.delayed ? <small className="note">除雪の状況と経過時間は前回更新時点のものです。</small> : !roads?.paused && <small className="note">除雪は市道・生活道路を含みません。<br />灰色の道も未除雪とは限りません。</small>;
   const fresh = <Freshness sources={[["除雪", roads], ["通行止め", restrictions]]} />;
   return <main>
     <div ref={container} id="map" />
@@ -259,20 +261,20 @@ function App() {
               {roads?.paused && covered ? <a className="tile" href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html" target="_blank" rel="noreferrer">
                 <span className="name">除雪（国道など）</span>
                 <span className="value">公式地図へ <External /></span>
-                <small>自動更新停止中</small>
+                <small>最新情報を取得できません</small>
               </a> : target && away ? <button className="tile" onClick={() => snow === null ? map.current?.goTo({ name: "", kana: "", at: target }) : map.current?.spot(target, snow)}>{snowTile}<Next /></button>
                 : <div className="tile">{snowTile}</div>}
             </div>
             <ul className="legend" data-paused={roads?.paused || undefined} aria-label="地図の線の見方">
               {!roads?.paused && <>
-              <li><i className="swatch" data-snow="0" data-still />除雪中</li>
+              <li><i className="swatch" data-snow="0" data-still />{snowText[0]}</li>
               <li><i className="swatch" data-snow="1" />{wide && "除雪後"}{snowText[1]}</li>
               <li><i className="swatch" data-snow="2" />{wide && "除雪後"}{snowText[2]}</li>
               </>}
               {wide && <li><i className="swatch" data-snow={route ? "route" : "none"} />{route ? "選択路線" : "除雪情報なし"}</li>}
               <li><i className="swatch" data-snow="closed" />通行止め</li>
             </ul>
-            {wide && note}
+            {(wide || roads?.delayed) && note}
             {fresh}
           </>}
         </div>

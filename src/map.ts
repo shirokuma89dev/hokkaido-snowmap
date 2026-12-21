@@ -101,7 +101,8 @@ function extend(bounds: LngLatBounds, { type, coordinates }: Segment["geometry"]
 }
 
 export function createMap(container: HTMLElement, features: Segment[], closures: Closure[],
-  { onView, onSelect, onDrag, onError }: { onView: (view: View) => void; onSelect: (key: string) => void; onDrag: () => void; onError: () => void }) {
+  { delayed, onView, onSelect, onDrag, onError }: { delayed: boolean; onView: (view: View) => void; onSelect: (key: string) => void; onDrag: () => void; onError: () => void }) {
+  const activeLabel = delayed ? "当時除雪中" : "除雪中";
   const css = getComputedStyle(container);
   const color = (name: string) => css.getPropertyValue(name).trim();
   const view = initialView();
@@ -150,7 +151,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     popup.getElement().dataset.kind = kind;
   }
   function showSnow(at: LngLatLike, colorClass: number) {
-    show(at, colorClass === 0 ? "除雪中" : `除雪後${statuses[colorClass].label}`, `snow${Math.min(colorClass, 2)}`,
+    show(at, colorClass === 0 ? activeLabel : `除雪後${statuses[colorClass].label}`, `snow${Math.min(colorClass, 2)}`,
       "情報を取得した時点");
   }
   function choose(key: string, at: LngLatLike | null = null) {
@@ -241,7 +242,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     }
     // 作業中は線と帯を滑らかに点滅させる。消えた瞬間に見失わないよう、線は淡い色までしか落とさない。
     // 流れる動きは車両の位置と誤解されるため使わない。
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!delayed && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       map.setPaintProperty("snow0", "line-color-transition", { duration: 1000 });
       map.setPaintProperty("snow0glow", "line-opacity-transition", { duration: 1000 });
       let on = true;
@@ -257,7 +258,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
       id: "times", type: "symbol", source: "snow", minzoom: 11.5,
       layout: {
         "symbol-placement": "line", "symbol-spacing": 180, "symbol-sort-key": ["get", "colorClass"],
-        "text-field": ["case", ["==", ["get", "colorClass"], 0], "除雪中", ["concat", "除雪後", ["get", "label"]]],
+        "text-field": ["case", ["==", ["get", "colorClass"], 0], activeLabel, ["concat", "除雪後", ["get", "label"]]],
         "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -1.4], "text-max-angle": 22,
       },
       paint: {
