@@ -61,12 +61,16 @@ export function addClosures(map: Map, features: Closure[], before?: string) {
       "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -1.3],
     },
     paint: { "text-color": color("--ink"), "text-halo-color": color("--paper"), "text-halo-width": 2 } });
-  // 毎年決まって閉じる冬期の道には印を置かない。数が多く、ほかの通行止めが埋もれる。
-  const marks = new globalThis.Map(features.filter(({ properties }) => properties.kind !== "winter").map(({ properties }) => [closureKey(properties), { type: "Feature" as const, properties, geometry: { type: "Point" as const, coordinates: properties.point } }]));
-  map.addSource("closedMarks", { type: "geojson", data: { type: "FeatureCollection", features: [...marks.values()] } });
+  map.addSource("closedMarks", { type: "geojson", data: closureMarks(features) });
   // 線が短くても通行止めと分かるよう、標識と同じ印を置く。画像は map.ts で用意する。
   map.addLayer({ id: "closedMark", type: "symbol", source: "closedMarks", minzoom: 6, layout: {
     "icon-image": "closedMark", "icon-padding": 1,
     "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.7, 9, 1],
   } });
+}
+
+export function closureMarks(features: Closure[]) {
+  // 毎年決まって閉じる冬期の道には印を置かない。数が多く、ほかの通行止めが埋もれる。
+  const marks = new globalThis.Map(features.filter(({ properties }) => properties.kind !== "winter").map(({ properties }) => [closureKey(properties), { type: "Feature" as const, properties, geometry: { type: "Point" as const, coordinates: properties.point } }]));
+  return { type: "FeatureCollection" as const, features: [...marks.values()] };
 }

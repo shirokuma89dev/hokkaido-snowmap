@@ -35,15 +35,33 @@ export function useSnapshot<T extends Meta>(source: string, field: keyof T) {
       setData(old => old && !old.failed && old.paused === value.paused && old.fetchedAt === value.fetchedAt &&
         !value.failed ? old : value);
     }
+    let lastCheck = 0;
+    let pending = false;
     async function refresh() {
+      if (pending) return;
+      pending = true;
+      lastCheck = Date.now();
       try { await load(); }
       catch {
         if (!controller.signal.aborted) setData(old => old ? { ...old, failed: true } : null);
       }
+      finally { pending = false; }
     }
+    const interval = 10 * 60_000;
     void refresh();
-    const timer = setInterval(refresh, 10 * 60_000);
-    return () => { clearInterval(timer); controller.abort(); };
+    let timer = setInterval(refresh, interval);
+    function resume() {
+      if (document.hidden || pending || Date.now() - lastCheck < 60_000) return;
+      clearInterval(timer);
+      void refresh();
+      timer = setInterval(refresh, interval);
+    }
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      clearInterval(timer);
+      controller.abort();
+    };
   }, [source, field]);
   const [tick, setTick] = useState(0);
   useEffect(() => {

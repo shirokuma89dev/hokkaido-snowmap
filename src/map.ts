@@ -3,7 +3,7 @@ import { addRouteLayer, displayRoute, routeBounds, type Selection } from "./rout
 import { addDirections } from "./hkd/directions";
 import { Map, NavigationControl, GeolocateControl, Popup, LngLatBounds, type LngLatLike } from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from "maplibre-gl";
-import { addClosures, closureKey, type Closure, type View, type VisibleRoad } from "./closures";
+import { addClosures, closureKey, closureMarks, type Closure, type View, type VisibleRoad } from "./closures";
 import { exactZoom, smooth } from "./smooth";
 import { centered } from "./hkd/center";
 import { bandLayout, bandOpacity, snowBed, snowBand, snowBandOffset, snowOffset, snowOldWidth, snowWidth } from "./hkd/strokes";
@@ -102,9 +102,12 @@ function extend(bounds: LngLatBounds, { type, coordinates }: Segment["geometry"]
   for (const [lon, lat] of type === "LineString" ? coordinates : coordinates.flat()) bounds.extend([lon, lat]);
 }
 
-export function createMap(container: HTMLElement, features: Segment[], closures: Closure[],
-  { delayed, onExitRoute, onView, onSelect, onDrag, onError }: { delayed: boolean; onExitRoute: () => void; onView: (view: View) => void; onSelect: (key: string) => void; onDrag: () => void; onError: () => void }) {
-  const activeLabel = delayed ? "当時除雪中" : "除雪中";
+export function createMap(container: HTMLElement,
+  { onExitRoute, onView, onSelect, onDrag, onError }: { onExitRoute: () => void; onView: (view: View) => void; onSelect: (key: string) => void; onDrag: () => void; onError: () => void }) {
+  let features: Segment[] = [];
+  let closures: Closure[] = [];
+  let delayed = false;
+  const activeLabel = () => delayed ? "当時除雪中" : "除雪中";
   const css = getComputedStyle(container);
   const color = (name: string) => css.getPropertyValue(name).trim();
   const view = initialView();
@@ -153,7 +156,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     popup.getElement().dataset.kind = kind;
   }
   function showSnow(at: LngLatLike, colorClass: number) {
-    show(at, colorClass === 0 ? activeLabel : `除雪後${statuses[colorClass].label}`, `snow${Math.min(colorClass, 2)}`,
+    show(at, colorClass === 0 ? activeLabel() : `除雪後${statuses[colorClass].label}`, `snow${Math.min(colorClass, 2)}`,
       "情報を取得した時点");
   }
   function choose(key: string, at: LngLatLike | null = null) {
@@ -212,8 +215,31 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     map.stop();
     onExitRoute();
   }
-  function selectRoute(next: Selection | null) {
-    if (!next && !selection) return;
+  const timeLabel = (): ExpressionSpecification => ["case", ["==", ["get", "colorClass"], 0], activeLabel(), ["concat", "除雪後", ["get", "label"]]];
+  function updateRoads(snow: Segment[], closed: Closure[], stale: boolean, next: Selection | null, unmapped: { id: string }[] = []) {
+    if ((features !== snow || delayed !== stale) && popup.isOpen()) popup.remove();
+    features = snow;
+    if (delayed !== stale) {
+      delayed = stale;
+      if (routeReady) map.setLayoutProperty("times", "text-field", timeLabel());
+    }
+    if (closures !== closed) {
+      closures = closed;
+      if (routeReady) map.getSource<GeoJSONSource>("closedMarks")!.setData(closureMarks(closures));
+      if (chosen) {
+        if (closures.some(c => closureKey(c.properties) === chosen) || unmapped.some(c => c.id === chosen)) choose(chosen, chosenAt);
+        else {
+          origin = null;
+          choose("");
+        }
+      }
+    }
+    // 同じ路線の更新ではカメラと選択を維持する。
+    if (next?.route.key === selection?.route.key) {
+      selection = next;
+      if (routeReady) drawRoads();
+      return;
+    }
     choose("");
     origin = null;
     whole.textContent = next ? "全体" : "全道";
@@ -251,12 +277,13 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     }
     // 作業中は線と帯を滑らかに点滅させる。消えた瞬間に見失わないよう、線は淡い色までしか落とさない。
     // 流れる動きは車両の位置と誤解されるため使わない。
-    if (!delayed && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       map.setPaintProperty("snow0", "line-color-transition", { duration: 1000 });
       map.setPaintProperty("snow0glow", "line-opacity-transition", { duration: 1000 });
       let on = true;
       const blink = setInterval(() => {
-        on = !on;
+        if (delayed && on) return;
+        on = delayed || !on;
         map.setPaintProperty("snow0", "line-color", color(on ? "--snow0" : "--snow0-soft"));
         map.setPaintProperty("snow0glow", "line-opacity", on ? bandOpacity : 0);
       }, 1000);
@@ -267,7 +294,7 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
       id: "times", type: "symbol", source: "snow", minzoom: 11.5,
       layout: {
         "symbol-placement": "line", "symbol-spacing": 180, "symbol-sort-key": ["get", "colorClass"],
-        "text-field": ["case", ["==", ["get", "colorClass"], 0], activeLabel, ["concat", "除雪後", ["get", "label"]]],
+        "text-field": timeLabel(),
         "text-font": ["Noto Sans Regular"], "text-size": 13, "text-offset": [0, -1.4], "text-max-angle": 22,
       },
       paint: {
@@ -402,5 +429,5 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     if (selection) return void map.fitBounds(routeBounds(selection.route), { padding: padding(), maxZoom: 13, duration: 500 });
     map.fitBounds(hokkaido, { padding: wholePadding(), duration: 700 });
   }
-  return { selectRoute, exitRoute, point, back, goTo, spot, setInset, remove: () => map.remove() };
+  return { updateRoads, exitRoute, point, back, goTo, spot, setInset, remove: () => map.remove() };
 }

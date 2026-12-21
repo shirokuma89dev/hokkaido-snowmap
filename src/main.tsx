@@ -82,13 +82,13 @@ function App() {
   }, [wide]);
   useEffect(measure, [folded, expanded]);
 
+  const loaded = roads !== undefined && restrictions !== undefined;
   useEffect(() => {
-    if (roads === undefined || restrictions === undefined) return;
+    if (!loaded) return;
     setSelected("");
     setError("");
     try {
-      map.current = createMap(container.current!, roads?.features ?? [], restrictions?.features ?? [], {
-        delayed: !!roads?.delayed,
+      map.current = createMap(container.current!, {
         onExitRoute: () => setRoute(null),
         onView: setView,
         onSelect: key => { setSelected(key); if (key) showPeek(); },
@@ -99,10 +99,12 @@ function App() {
       measure();
     } catch { setError("地図を表示できませんでした。別のブラウザで開いてください。"); }
     return () => map.current?.remove();
-  }, [roads, restrictions, dark]);
+  }, [loaded, dark]);
 
   const selection = useMemo(() => route ? { route, snow: routeSnow(route, roads?.features ?? []) } : null, [route, roads]);
-  useEffect(() => { map.current?.selectRoute(selection); }, [selection, dark, restrictions, roads]);
+  useEffect(() => {
+    map.current?.updateRoads(roads?.features ?? [], restrictions?.features ?? [], !!roads?.delayed, selection, restrictions?.unmapped);
+  }, [selection, dark, restrictions, roads]);
 
   // 表示中の範囲、または検索した路線の通行止め。範囲に1つもなければ、近い所を outside に入れる。
   const { closed, outside } = useMemo(() => {
