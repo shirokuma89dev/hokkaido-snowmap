@@ -44,7 +44,7 @@ export async function lookup(name: string, signal: AbortSignal): Promise<{ place
 }
 
 const limit = 7;
-export function Search({ onPlace, onRoute, below }: { onPlace: (place: Place) => void; onRoute: (route: Route) => void; below?: ReactNode }) {
+export function Search({ onPlace, onRoute, below, routeName, onExitRoute }: { routeName?: string; onExitRoute: () => void; onPlace: (place: Place) => void; onRoute: (route: Route) => void; below?: ReactNode }) {
   const [index, setIndex] = useState<Index>();
   const [input, setInput] = useState("");
   const [open, setOpen] = useState(false);
@@ -114,16 +114,19 @@ export function Search({ onPlace, onRoute, below }: { onPlace: (place: Place) =>
   }} onBlur={event => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }} onKeyDown={event => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || (!open && !input)) return;
+    event.stopPropagation();
     setInput("");
     setOpen(false);
     field.current?.blur();
   }}>
     <label className="field">
       <Glass />
-      <input ref={field} aria-label="市町村名か、国道・道道の番号" placeholder="市町村名・路線番号" enterKeyHint="search" autoComplete="off"
+      <input ref={field} aria-label="市町村名か、国道・道道の番号" placeholder={(!open && routeName) || "市町村名・路線番号"} enterKeyHint="search" autoComplete="off"
         onClick={() => setOpen(true)}
         value={input} onChange={event => { request.current?.abort(); setLoading(""); setInput(event.target.value); if (index) setError(""); setOpen(true); }} />
+      {!input && !open && routeName && <button type="button" className="round" aria-label={`${routeName}の絞り込みを解除`} title="路線の絞り込みを解除"
+        onClick={event => { event.preventDefault(); onExitRoute(); }}><Close /></button>}
       {input && <button type="button" className="round" aria-label="入力を消す" onClick={() => { setInput(""); field.current?.focus(); }}><Close /></button>}
     </label>
     {open && (names.length > 0 || message) ? <div className="results">

@@ -101,7 +101,7 @@ function extend(bounds: LngLatBounds, { type, coordinates }: Segment["geometry"]
 }
 
 export function createMap(container: HTMLElement, features: Segment[], closures: Closure[],
-  { delayed, onView, onSelect, onDrag, onError }: { delayed: boolean; onView: (view: View) => void; onSelect: (key: string) => void; onDrag: () => void; onError: () => void }) {
+  { delayed, onExitRoute, onView, onSelect, onDrag, onError }: { delayed: boolean; onExitRoute: () => void; onView: (view: View) => void; onSelect: (key: string) => void; onDrag: () => void; onError: () => void }) {
   const activeLabel = delayed ? "当時除雪中" : "除雪中";
   const css = getComputedStyle(container);
   const color = (name: string) => css.getPropertyValue(name).trim();
@@ -204,6 +204,11 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     map.getSource<GeoJSONSource>("closures")!.setData({ type: "FeatureCollection", features: shaped(closures, () => smooth(closures, shape)) });
   }
   map.on("zoom", () => { if (routeReady && shapeZoom() !== shape) drawRoads(); });
+  function exitRoute() {
+    previous = null;
+    map.stop();
+    onExitRoute();
+  }
   function selectRoute(next: Selection | null) {
     if (!next && !selection) return;
     choose("");
@@ -279,6 +284,11 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
         ?? map.queryRenderedFeatures([[x - 3, y - 3], [x + 3, y + 3]], { layers })[0]
         ?? map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers })[0];
       if (!hit) {
+        // 詳細と吹き出しを先に閉じる。選択路線そのものを押しても解除しない。
+        if (selection && !chosen && !popup.isOpen() &&
+            !map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: ["route"] }).length) {
+          return exitRoute();
+        }
         choose("");
         origin = null;
         reportView();
@@ -314,7 +324,12 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
   reportView();
   map.on("dragstart", onDrag);
   // 通行止めを見ている間に手で動かしたら、閉じても元の範囲へは戻さない。
-  map.on("movestart", event => { if (!("visiting" in event)) origin = null; });
+  map.on("movestart", event => {
+    if ("visiting" in event) return;
+    origin = null;
+    chosenAt = null;
+    if (event.originalEvent) previous = null;
+  });
   map.on("moveend", event => {
     if ("visiting" in event) return;
     reportView();
@@ -335,8 +350,10 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     origin ??= { center: map.getCenter(), zoom: map.getZoom() };
     choose(road.key);
     // 説明が開いてパネルの高さが決まってから寄る。
-    requestAnimationFrame(() => requestAnimationFrame(() =>
-      map.fitBounds(bounds, { padding: padding(), maxZoom: 10.5, linear: true, duration: 700 }, { visiting: true })));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (chosen !== road.key || !origin) return;
+      map.fitBounds(bounds, { padding: padding(), maxZoom: 10.5, linear: true, duration: 700 }, { visiting: true });
+    }));
   }
 
   function back() {
@@ -368,5 +385,5 @@ export function createMap(container: HTMLElement, features: Segment[], closures:
     if (selection) return void map.fitBounds(routeBounds(selection.route), { padding: padding(), maxZoom: 13, duration: 500 });
     map.fitBounds([[139.4, 41.4], [145.8, 45.5]], { padding: { ...padding(), left: 16, right: 16 }, duration: 700 });
   }
-  return { selectRoute, point, back, goTo, spot, setInset, remove: () => map.remove() };
+  return { selectRoute, exitRoute, point, back, goTo, spot, setInset, remove: () => map.remove() };
 }

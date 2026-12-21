@@ -89,6 +89,7 @@ function App() {
     try {
       map.current = createMap(container.current!, roads?.features ?? [], restrictions?.features ?? [], {
         delayed: !!roads?.delayed,
+        onExitRoute: () => setRoute(null),
         onView: setView,
         onSelect: key => { setSelected(key); if (key) showPeek(); },
         // 地図を触ったらパネルが自分で沈む。場所を空けると同時に、たためることを動きで伝える。
@@ -118,6 +119,16 @@ function App() {
   }, [route, restrictions, view]);
   const current = closed.filter(road => !road.winter), seasonal = closed.filter(road => road.winter);
   const road = [...closed, ...outside].find(item => item.key === selected);
+
+  useEffect(() => {
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.repeat) return;
+      if (selected) map.current?.back();
+      else if (route) map.current?.exitRoute();
+    }
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [selected, route]);
 
   // PC では一覧が常に見えているため、行き先が1つに決まるときだけ面を押せるようにする。
   const first = closed.length > 1 ? null : closed[0] ?? outside[0];
@@ -165,10 +176,11 @@ function App() {
   </div>;
   useEffect(() => setSharing(""), [link.href]);
   // 共有されたリンクで開いたときは、その市町村か路線を1回だけ開く。開いたらアドレスから外し、再読み込みで戻されないようにする。
-  const [linked] = useState(() => { const query = new URLSearchParams(location.search); return query.get("place") ?? query.get("route"); });
+  const [linked, setLinked] = useState(() => { const query = new URLSearchParams(location.search); return query.get("place") ?? query.get("route"); });
   useEffect(() => {
     if (!linked || !map.current) return;
     history.replaceState(null, "", location.pathname);
+    setLinked(null);
     void openFavorite(linked);
   }, [linked, roads, restrictions]);
   // 検索欄のすぐ下に並べる。今見ている所は押せなくする。
@@ -238,14 +250,13 @@ function App() {
             try { localStorage.setItem("snowmap.theme", dark ? "light" : "dark"); } catch { /* 保存は任意 */ }
           }}>{dark ? <Sun /> : <Moon />}</button>
       </header>
-      <Search below={shortcuts} onPlace={place => { setRoute(null); showPeek(); map.current?.goTo(place); }}
+      <Search below={shortcuts} routeName={route?.key} onExitRoute={() => map.current?.exitRoute()} onPlace={place => { setRoute(null); showPeek(); map.current?.goTo(place); }}
         onRoute={next => { showPeek(); setRoute(next); }} />
       <section className="panel" ref={panel} data-expanded={expanded || undefined} data-folded={foldedNow.current || undefined} aria-label={road ? "通行止めの詳細" : "この範囲の状況"}>
         <div className="peek" ref={peek} onClick={event => { if (foldedNow.current && !(event.target as Element).closest("button")) setFolded(false); }}>
           <button className="handle" aria-label={expanded ? "一覧を閉じる" : folded ? "パネルを開く" : "パネルをたたむ"} aria-expanded={!foldedNow.current} onClick={() => expanded ? setExpanded(false) : setFolded(!folded)} />
           {error && <p className="alert" role="alert">{error}</p>}
           {road ? <Detail road={road} fresh={<Freshness sources={[["通行止め", restrictions]]} />} onBack={() => map.current?.back()} /> : <>
-            {/* 前の画面へ戻る操作は、路線でも通行止めの詳細でも同じ「戻る」にする。×は入力を消すときだけに使う。 */}
             {route && <div className="bar"><button className="back" onClick={() => setRoute(null)}><Back /><span>戻る</span></button></div>}
             <div className="head">
               {route ? <>
