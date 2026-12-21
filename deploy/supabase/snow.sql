@@ -17,68 +17,120 @@ revoke all on public.snow_latest from anon, authenticated;
 grant select on public.snow_latest to anon;
 create policy read_latest on public.snow_latest for select to anon using(true);
 
-create function snow.start_batch() returns void language plpgsql set search_path='' as $$
+-- 既存環境ではここから commit までを実行。ジョブの登録と有効・無効は維持する。
+begin;
+select pg_advisory_xact_lock(741210);
+create table if not exists snow.retry(
+  singleton boolean primary key default true check(singleton),
+  failures int not null, reason text not null, resume_at timestamptz not null
+);
+alter table snow.retry enable row level security;
+
+create or replace function snow.start_batch() returns void language plpgsql set search_path='' as $$
 begin
-  if not pg_try_advisory_xact_lock(741210) or exists(select from snow.batch) then return; end if;
+  if not pg_try_advisory_xact_lock(741210) or exists(select from snow.batch)
+     or exists(select from snow.retry where resume_at>now()) then return; end if;
   insert into snow.batch
   select n, net.http_get(
     url := 'https://info-road.hdb.hkd.mlit.go.jp/snowplow/' ||
       case when n=0 then 'pc/view_01.html' else 'json/dspMlineZl16_'||n||'.json' end,
-    timeout_milliseconds := 20000
+    timeout_milliseconds := 60000
   ), now() from generate_series(0,10) n;
 end $$;
 
--- 拒否や形式変更では未完了のバッチを残し、後続の取得を抑止する。
-create function snow.finish_batch() returns void language plpgsql set search_path='' as $$
+create or replace function snow.finish_batch() returns void language plpgsql set search_path='' as $$
 declare
   b record;
   rows_json jsonb := '[]';
   stamp text;
   fetched timestamptz;
   n int := 0;
+  missing int;
+  delay_until timestamptz;
+  retry_after text;
+  failures_so_far int;
 begin
   if not pg_try_advisory_xact_lock(741210) or not exists(select from snow.batch) then return; end if;
-  -- HTTP応答の保存期限が切れても自動再開させない。
+  -- 明示的な拒否は手動確認まで停止。応答の保存期限が切れても再開しない。
   if exists (
     select from snow.batch q join net._http_response r on r.id=q.request_id
-    where r.status_code in (401,403,429) or r.content ilike '%Request Rejected%'
-       or (q.region>0 and ltrim(r.content) like '<%')
+    where r.status_code in (401,403) or r.content ilike '%Request Rejected%'
+       or (r.status_code=200 and q.region>0 and ltrim(r.content) like '<%')
   ) then
     perform cron.alter_job(jobid, active := false) from cron.job where jobname in ('snow-fetch','snow-publish');
+    raise warning 'snow: access denied or unexpected HTML';
     return;
   end if;
-  for b in
-    select q.*, r.status_code, r.content, r.created
-    from snow.batch q left join net._http_response r on r.id=q.request_id order by region
-  loop
-    if b.status_code is distinct from 200 or b.content is null then
-      if now()-b.started > interval '3 min' then delete from snow.batch; end if;
-      return;
-    end if;
-    if b.region=0 then
-      stamp:=substring(b.content from '更新日時：[[:space:]]*[0-9/]+[[:space:]]*[|][[:space:]]*[0-9:]+');
-      if stamp is null then raise exception 'missing time'; end if;
-    else
-      if jsonb_typeof(b.content::jsonb)<>'array' then raise exception 'missing array'; end if;
-      rows_json:=rows_json || b.content::jsonb;
-    end if;
-    fetched:=greatest(fetched,b.created);
-    n:=n+1;
-  end loop;
-  if n<>11 or exists(
-    select from jsonb_array_elements(rows_json) x
-    where coalesce(x->>'colorClass','') !~ '^[0-3]$'
-       or coalesce(x->>'gis_multiline','') !~ '^(MULTI)?LINESTRING'
-  ) then raise exception 'invalid segments'; end if;
 
-  insert into public.snow_latest values (1,fetched,stamp,coalesce((
-    select jsonb_agg(jsonb_build_object('colorClass',x->'colorClass','gis_multiline',x->'gis_multiline'))
-    from jsonb_array_elements(rows_json) x
-  ),'[]')) on conflict(id) do update set
-    fetched_at=excluded.fetched_at,heading=excluded.heading,segments=excluded.segments;
+  -- 全地域の応答を待ち、複数の Retry-After のうち最も遅い時刻を守る。
+  if exists(select from snow.batch q left join net._http_response r on r.id=q.request_id
+            where r.id is null and now()-q.started < interval '3 minutes') then return; end if;
+  select coalesce(max(failures),0) into failures_so_far from snow.retry;
+  for b in
+    select r.status_code,r.headers from snow.batch q join net._http_response r on r.id=q.request_id
+    where r.status_code=429 or r.status_code>=500
+  loop
+    delay_until:=greatest(delay_until,now()+make_interval(mins=>case failures_so_far when 0 then 10 when 1 then 20 else 50 end));
+    retry_after:=coalesce(b.headers->>'retry-after',b.headers->>'Retry-After');
+    if retry_after is not null then
+      begin
+        delay_until:=greatest(delay_until,case when retry_after ~ '^[0-9]+$'
+          then now()+make_interval(secs=>retry_after::float8) else retry_after::timestamptz end);
+      exception when data_exception then
+        delay_until:=greatest(delay_until,now()+interval '1 hour');
+      end;
+    end if;
+  end loop;
+
+  -- 例外でバッチの解放まで巻き戻ると、同じ入力を毎分再処理してしまう。
+  begin
+    for b in
+      select q.*, r.status_code, r.content, r.created
+      from snow.batch q left join net._http_response r on r.id=q.request_id order by region
+    loop
+      if b.status_code is distinct from 200 or b.content is null then
+        raise exception 'region % HTTP %', b.region,coalesce(b.status_code::text,'timeout');
+      end if;
+      if b.region=0 then
+        stamp:=substring(b.content from '更新日時：[[:space:]]*[0-9/]+[[:space:]]*[|][[:space:]]*[0-9:]+');
+        if stamp is null then raise exception 'missing time'; end if;
+      else
+        if jsonb_typeof(b.content::jsonb)<>'array' then raise exception 'missing array'; end if;
+        rows_json:=rows_json || b.content::jsonb;
+      end if;
+      fetched:=greatest(fetched,b.created);
+      n:=n+1;
+    end loop;
+    if n<>11 or exists(
+      select from jsonb_array_elements(rows_json) x
+      where jsonb_typeof(x->'colorClass') is distinct from 'number'
+         or coalesce(x->>'colorClass','') !~ '^[0-3]$'
+         or not (x ? 'gis_multiline')
+         or (x->>'gis_multiline') !~ '^(MULTI)?LINESTRING'
+    ) then raise exception 'invalid segments'; end if;
+
+    -- 座標が null の区間は推測せず除外。全件欠損を実績ゼロとして公開しない。
+    select count(*) into missing from jsonb_array_elements(rows_json) x where x->>'gis_multiline' is null;
+    if missing>0 then
+      if missing=jsonb_array_length(rows_json) then raise exception 'no geometry'; end if;
+      raise warning 'snow: % segments without geometry',missing;
+    end if;
+    insert into public.snow_latest values (1,fetched,stamp,coalesce((
+      select jsonb_agg(jsonb_build_object('colorClass',x->'colorClass','gis_multiline',x->'gis_multiline'))
+      from jsonb_array_elements(rows_json) x where x->>'gis_multiline' is not null
+    ),'[]')) on conflict(id) do update set
+      fetched_at=excluded.fetched_at,heading=excluded.heading,segments=excluded.segments;
+    delete from snow.retry;
+  exception when data_exception or raise_exception then
+    insert into snow.retry(failures,reason,resume_at)
+    values(failures_so_far+1,left(sqlerrm,120),coalesce(delay_until,now()))
+    on conflict(singleton) do update set failures=excluded.failures,reason=excluded.reason,resume_at=excluded.resume_at;
+    raise warning 'snow: %',sqlerrm;
+  end;
   delete from net._http_response where id in (select request_id from snow.batch);
   delete from snow.batch;
 end $$;
+commit;
 
 select cron.schedule('snow-fetch','4,14,24,34,44,54 * * * *','select snow.start_batch()');
 select cron.schedule('snow-publish','* * * * *','select snow.finish_batch()');
