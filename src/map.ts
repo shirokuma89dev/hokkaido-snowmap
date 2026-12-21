@@ -1,3 +1,4 @@
+import { simplifyBackground } from "./places/background";
 import { addRouteLayer, displayRoute, routeBounds, type Selection } from "./routes/layer";
 import { addDirections } from "./hkd/directions";
 import { Map, NavigationControl, GeolocateControl, Popup, LngLatBounds, type LngLatLike } from "maplibre-gl";
@@ -93,6 +94,7 @@ export function localize(style: StyleSpecification, noData: string, dark = false
       layer.layout["text-field"] = ["coalesce", ["get", "name:ja"], ["get", "name"], ["get", "name:latin"]];
     }
   }
+  simplifyBackground(style, color.water, color.townText);
   return style;
 }
 
