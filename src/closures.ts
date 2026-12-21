@@ -65,8 +65,8 @@ export function addClosures(map: Map, features: Closure[], before?: string) {
   const marks = new globalThis.Map(features.filter(({ properties }) => properties.kind !== "winter").map(({ properties }) => [closureKey(properties), { type: "Feature" as const, properties, geometry: { type: "Point" as const, coordinates: properties.point } }]));
   map.addSource("closedMarks", { type: "geojson", data: { type: "FeatureCollection", features: [...marks.values()] } });
   // 線が短くても通行止めと分かるよう、標識と同じ印を置く。画像は map.ts で用意する。
-  map.addLayer({ id: "closedMark", type: "symbol", source: "closedMarks", layout: {
-    "icon-image": "closedMark", "icon-allow-overlap": true,
+  map.addLayer({ id: "closedMark", type: "symbol", source: "closedMarks", minzoom: 6, layout: {
+    "icon-image": "closedMark", "icon-padding": 1,
     "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.7, 9, 1],
   } });
 }

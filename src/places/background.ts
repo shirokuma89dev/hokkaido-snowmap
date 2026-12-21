@@ -29,14 +29,17 @@ export function simplifyBackground(style: StyleSpecification, water: string, tex
     }
   }
 
-  // 海と同じ色を重ね、沖合にマスクの輪郭が現れないようにする。
+  // 縮小・移動しても陸上に外枠が現れないよう、Web Mercatorの全域を覆う。
+  const limit = 85.05112878;
   style.sources.surroundings = { type: "geojson", tolerance: 0, data: {
     type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [
-      [[120, 30], [165, 30], [165, 60], [120, 60], [120, 30]],
+      [[-180, -limit], [180, -limit], [180, limit], [-180, limit], [-180, -limit]],
       [...focus.coordinates[0]].reverse(),
     ] },
   } };
-  style.layers.push({ id: "surroundings", type: "fill", source: "surroundings", paint: {
+  // 海岸からはみ出す地名も、文字の途中で色が変わらないようにする。
+  const firstLabel = style.layers.findIndex(layer => layer.type === "symbol" && layer.layout?.["text-field"]);
+  style.layers.splice(firstLabel < 0 ? style.layers.length : firstLabel, 0, { id: "surroundings", type: "fill", source: "surroundings", paint: {
     "fill-color": water, "fill-opacity": 0.72, "fill-antialias": false,
   } });
 
