@@ -41,9 +41,11 @@ create or replace function snow.clear_batch() returns void language sql set sear
   delete from snow.batch;
 $$;
 
+-- 毎分の公開処理と同時に起動しても、10分ごとの取得機会を逃さない。
 create or replace function snow.start_batch() returns void language plpgsql set search_path='' as $$
 begin
-  if not pg_try_advisory_xact_lock(741210) or exists(select from snow.batch)
+  perform pg_advisory_xact_lock(741210);
+  if exists(select from snow.batch)
      or exists(select from snow.retry where resume_at>now()) then return; end if;
   update snow.retry set scheduled=false,original_heading=null;
   insert into snow.batch select n,snow.request_region(n),now() from generate_series(0,10) n;

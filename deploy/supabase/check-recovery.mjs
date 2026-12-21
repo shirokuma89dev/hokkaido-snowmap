@@ -17,6 +17,9 @@ create sequence net.requests start 100;
 create function net.http_get(url text,timeout_milliseconds int) returns bigint language sql as $$select nextval('net.requests')$$;
 `);
 await db.exec(sql.slice(sql.indexOf("create schema snow"),sql.indexOf("select cron.schedule")));
+// PGliteは単一接続なので、取得側がロック解放を待つ定義かを確認する。
+assert.match((await db.query("select prosrc from pg_proc where oid='snow.start_batch()'::regprocedure")).rows[0].prosrc,
+  /perform pg_advisory_xact_lock\(741210\)/);
 async function batch(payload, status = 200, headers = {}) {
   await db.exec(`insert into snow.batch select n,n,now() from generate_series(0,10) n;
     insert into net._http_response select n,200,case when n=0 then '更新日時：2026/12/21 | 03:50' else '[]' end,now(),'{}' from generate_series(0,10) n;`);
