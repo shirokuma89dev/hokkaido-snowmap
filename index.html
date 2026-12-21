@@ -3,14 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=overlays-content">
-  <title>Hokkaido Snowmap｜北海道の除雪と通行止め</title>
-  <meta name="description" content="北海道の国道などの除雪実績と、道内の通行止めを1枚の地図で確認できる非公式の地図。">
+  <title>北海道の除雪状況・通行止めマップ｜Hokkaido Snowmap</title>
+  <meta name="description" content="北海道の国道・一部の高速道路の除雪状況と、道内の冬期通行止めや臨時の通行止めを地図で確認できます。市町村名や国道・道道番号で検索できる非公式マップです。">
+  <link rel="canonical" href="https://hokkaido-snowmap.shirokuma89.dev/">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "Hokkaido Snowmap",
+      "url": "https://hokkaido-snowmap.shirokuma89.dev/",
+      "inLanguage": "ja"
+    }
+  </script>
   <link rel="icon" type="image/png" href="/favicon.png">
   <!-- Xなどにリンクを貼ったときのカード。全ページ共通の1枚。非公式であることは画像の右下に書く。 -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Hokkaido Snowmap">
-  <meta property="og:title" content="北海道の除雪と通行止め｜Hokkaido Snowmap">
-  <meta property="og:description" content="北海道の国道などの除雪実績と、道内の通行止めを1枚の地図で確認できる非公式の地図。">
+  <meta property="og:title" content="北海道の除雪状況・通行止めマップ｜Hokkaido Snowmap">
+  <meta property="og:description" content="北海道の国道・一部の高速道路の除雪状況と、道内の冬期通行止めや臨時の通行止めを地図で確認できます。市町村名や国道・道道番号で検索できる非公式マップです。">
   <meta property="og:url" content="https://hokkaido-snowmap.shirokuma89.dev/">
   <meta property="og:image" content="https://hokkaido-snowmap.shirokuma89.dev/og.png">
   <meta property="og:image:width" content="1200">
@@ -27,7 +37,15 @@
   </script>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <main style="display: block; padding: 1rem; overflow: auto; box-sizing: border-box">
+      <h1 style="font-size: 1.2rem">Hokkaido Snowmap｜北海道の除雪と通行止め</h1>
+      <p>北海道の国道と一部の高速道路の除雪状況や、道内の通行止めを確認できる非公式の地図です。</p>
+      <p>市町村名や国道・道道の番号で検索できます。</p>
+      <noscript>地図を表示するにはJavaScriptを有効にしてください。</noscript>
+      <p>公式情報　<a href="https://info-road.hdb.hkd.mlit.go.jp/snowplow/pc/top.html">北海道開発局の除雪情報</a>・<a href="https://www.road-info-prvs.mlit.go.jp/roadinfo/pc/">北海道地区道路情報</a></p>
+    </main>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

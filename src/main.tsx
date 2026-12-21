@@ -254,7 +254,7 @@ function App() {
       </header>
       <Search below={shortcuts} routeName={route?.key} onExitRoute={() => map.current?.exitRoute()} onPlace={place => { setRoute(null); showPeek(); map.current?.goTo(place); }}
         onRoute={next => { showPeek(); setRoute(next); }} />
-      <section className="panel" ref={panel} data-expanded={expanded || undefined} data-folded={foldedNow.current || undefined} aria-label={road ? "通行止めの詳細" : "この範囲の状況"}>
+      <section data-nosnippet="" className="panel" ref={panel} data-expanded={expanded || undefined} data-folded={foldedNow.current || undefined} aria-label={road ? "通行止めの詳細" : "この範囲の状況"}>
         <div className="peek" ref={peek} onClick={event => { if (foldedNow.current && !(event.target as Element).closest("button")) setFolded(false); }}>
           <button className="handle" aria-label={expanded ? "一覧を閉じる" : folded ? "パネルを開く" : "パネルをたたむ"} aria-expanded={!foldedNow.current} onClick={() => expanded ? setExpanded(false) : setFolded(!folded)} />
           {error && <p className="alert" role="alert">{error}</p>}
