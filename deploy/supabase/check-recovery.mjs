@@ -13,7 +13,8 @@ create table net._http_response(id bigint, status_code int, content text, create
 create table cron.job(jobid bigint,jobname text,enabled boolean);
 insert into cron.job values (1,'snow-fetch',true),(2,'snow-publish',true);
 create function cron.alter_job(bigint,active boolean) returns void language sql as 'update cron.job set enabled=$2 where jobid=$1';
-create function net.http_get(url text,timeout_milliseconds int) returns bigint language sql as 'select 1::bigint';
+create sequence net.requests start 100;
+create function net.http_get(url text,timeout_milliseconds int) returns bigint language sql as $$select nextval('net.requests')$$;
 `);
 await db.exec(sql.slice(sql.indexOf("create schema snow"),sql.indexOf("select cron.schedule")));
 async function batch(payload, status = 200, headers = {}) {
@@ -36,23 +37,47 @@ for (const bad of ["[", "{}", JSON.stringify([missing]), JSON.stringify([{ ...go
   assert.deepEqual(await value("segments from public.snow_latest"), [good]);
   assert.equal(await value("fetched_at::text from public.snow_latest"), first);
 }
+// 合成応答で毎分ジョブを進める。最初の2回は時刻と地域7だけ再取得。
+async function resume() {
+  await db.exec("update snow.retry set resume_at=now(); select snow.finish_batch()");
+}
+async function respond(status, time = "03:50") {
+  await db.query(`insert into net._http_response
+    select request_id,case when region=7 then $1::int else 200 end,
+      case when region=0 then '更新日時：2026/12/21 | '||$2 else '[]' end,now(),'{}'
+    from snow.batch where request_id not in (select id from net._http_response)`, [status,time]);
+  await db.exec("select snow.finish_batch()");
+}
+await db.exec("begin");
 await batch(null, null);
-assert.ok(await value("resume_at <= now() from snow.retry"));
-await batch("[]");
+for (const minutes of [1, 1, 10, 20, 60]) {
+  assert.ok(await value(`resume_at=date_trunc('minute',now())+interval '${minutes} minutes' from snow.retry`));
+  assert.equal(await value("fetched_at::text from public.snow_latest"), first);
+  await db.exec("update snow.batch set started=now()");
+  await resume();
+  assert.equal(await value("count(*)::int from snow.batch where request_id>=100"), minutes===1 ? 2 : 11);
+  await respond(minutes===60 ? 200 : 503);
+}
 assert.deepEqual(await value("segments from public.snow_latest"), []);
 assert.equal(await value("count(*)::int from snow.retry"), 0);
 
-// 5xx は連続するほど間隔を延ばす。429 では提供元が指定した待機時間を優先する。
-for (const minutes of [10, 20, 50]) {
-  await batch("<html>busy</html>", 503);
-  assert.ok(await value(`resume_at > now() + interval '${minutes - 1} min' from snow.retry`));
-}
+// 公式時刻が進んだら、成功済み地域も含めて全件取得。
+await batch("busy", 503);
+await resume();
+await respond(200,"04:00");
+assert.equal(await value("count(*)::int from snow.batch"), 11);
+assert.equal(await value("count(*)::int from net._http_response"), 0);
+await respond(200,"04:00");
+assert.equal(await value("heading from public.snow_latest"), "更新日時：2026/12/21 | 04:00");
+
 await batch("busy", 429, { "retry-after": "3600" });
 await db.exec("select snow.start_batch()");
 assert.equal(await value("count(*)::int from snow.batch"), 0);
 assert.ok(await value("resume_at > now() + interval '59 min' from snow.retry"));
 assert.ok(await value("bool_and(enabled) from cron.job"));
-await batch("Request Rejected", 403);
+await resume();
+await respond(403);
 assert.equal(await value("bool_or(enabled) from cron.job"), false);
+await db.exec("commit");
 await db.close();
 console.log("OK");
