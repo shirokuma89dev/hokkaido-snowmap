@@ -62,7 +62,7 @@ jobs:
             *) echo "FETCH_SOURCE 未設定" >&2; exit 1 ;;
           esac
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/app
   deploy:
@@ -76,5 +76,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment
